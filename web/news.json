@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-26-v150",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.5.0 – Delay-Anzeige & Delay-Modus ⏱",
+      "text": "Beim Zuschauen siehst du oben rechts, wie viel Verzögerung (Delay) es gibt: 🟢 unter 100 ms · 🟡 bis 200 ms · 🔴 darüber. Im 📊-Fenster steht, woraus er sich zusammensetzt (Netz, Puffer, Dekodieren).\n\nNeu ist auch der Delay-Modus – unten rechts beim Zuschauen umschaltbar oder fest in den Einstellungen:\n⚡ Niedrig – so wenig Verzögerung wie möglich (Gaming)\n⚖️ Normal – Standard\n🌊 Flüssig – mehr Puffer, ruckelt weniger bei schlechtem Internet\n\nAls Host siehst du in der Zuschauerliste den Delay von jedem Zuschauer."
+    },
+    {
       "id": "2026-11-26-v140",
       "date": "2026-11-26",
       "tag": "Update",

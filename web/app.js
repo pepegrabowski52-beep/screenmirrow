@@ -63,6 +63,14 @@
       rec: { ...t.rec, net: `≈ ${Math.ceil(bitrate / 1e6)} Mbit/s Upload pro Zuschauer` },
     };
   }
+  // Delay-Modi für Zuschauer: wie viel Puffer der Browser vor dem Abspielen hält
+  const DELAY_MODES = {
+    low:    { label: "Niedrig", emoji: "⚡", target: 0,    desc: "So wenig Verzögerung wie möglich (Gaming)" },
+    normal: { label: "Normal",  emoji: "⚖️", target: null, desc: "Standard des Browsers" },
+    smooth: { label: "Flüssig", emoji: "🌊", target: 400,  desc: "Mehr Puffer – ruckelt weniger bei schlechtem Internet" },
+  };
+  const DELAY_ORDER = ["low", "normal", "smooth"];
+
   function resolveQuality(key, res, fps) {
     if (key === "custom") return customQuality(res, fps);
     return QUALITY[key] || QUALITY.high;
@@ -73,6 +81,7 @@
   // ------------------------------------------------------------------
   const DEFAULTS = {
     quality: "high", customRes: "1440", customFps: "90", codec: isDesktop ? "h264" : "auto", audio: true,
+    delayMode: "low", showDelay: true,
     autoShare: false, autoCopy: true, joinSound: true,
     name: "", roomName: "",
     theme: "dark", accent: "violet", glow: true, compact: false,
@@ -117,6 +126,8 @@
     // Host
     stream: null,
     viewers: new Map(),    // viewerId -> Name
+    viewerStats: new Map(), // viewerId -> { delay, rtt, at } (von App-Zuschauern gemeldet)
+    hostStatsTimer: null,
     peers: new Map(),      // viewerId -> { pc, sid, pendingIce, outIce, offerSent }
     keepAlive: null,
     // Viewer
@@ -331,6 +342,8 @@
     show("host");
     clearInterval(S.keepAlive);
     S.keepAlive = setInterval(() => rpc("touch_room", { p_code: S.code, p_host_token: S.hostToken }).catch(() => {}), 30 * 60 * 1000);
+    clearInterval(S.hostStatsTimer);
+    S.hostStatsTimer = setInterval(pollHostStats, 3000);
   }
 
   async function hostOnSignal(m) {
@@ -363,6 +376,11 @@
       }
       case "leave":
         removeViewer(id);
+        break;
+      case "stats":
+        if (!S.viewers.has(id)) return;
+        S.viewerStats.set(id, { delay: +m.delay || null, rtt: m.rtt != null ? +m.rtt : null, at: Date.now() });
+        renderViewers();
         break;
     }
   }
@@ -697,6 +715,23 @@
     renderRec($("#settingsRec"), resolveQuality(settings.quality, settings.customRes, settings.customFps));
   }
 
+  // Host: Ping zu jedem Zuschauer messen (für Zuschauer, die keinen Delay melden)
+  async function pollHostStats() {
+    if (S.role !== "host") return;
+    for (const peer of S.peers.values()) {
+      if (peer.pc.connectionState !== "connected") continue;
+      try {
+        const stats = await peer.pc.getStats();
+        stats.forEach((r) => {
+          if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded" && r.currentRoundTripTime != null) {
+            peer.rtt = Math.round(r.currentRoundTripTime * 1000);
+          }
+        });
+      } catch {}
+    }
+    if (S.peers.size) renderViewers();
+  }
+
   function renderViewers() {
     const list = $("#viewerList");
     list.textContent = "";
@@ -710,13 +745,27 @@
     for (const [id, name] of S.viewers) {
       const peer = S.peers.get(id);
       const st = peer ? peer.pc.connectionState : S.stream ? "wartet" : "bereit";
-      const label = { new: "verbinde…", connecting: "verbinde…", connected: "verbunden", disconnected: "wackelt…", failed: "fehlgeschlagen", closed: "getrennt" }[st] || st;
+      let label = { new: "verbinde…", connecting: "verbinde…", connected: "verbunden", disconnected: "wackelt…", failed: "fehlgeschlagen", closed: "getrennt" }[st] || st;
+      let cls = "state " + st;
+      if (st === "connected") {
+        // Delay vom Zuschauer (App) – sonst Ping-Schätzung
+        const vs = S.viewerStats.get(id);
+        if (vs && vs.delay && Date.now() - vs.at < 10000) {
+          label = `⏱ ~${vs.delay} ms`;
+          cls = "state delay-" + delayClass(vs.delay);
+        } else if (peer.rtt != null) {
+          const est = Math.round(peer.rtt / 2 + 60); // ohne Zuschauer-Daten: halber Ping + typischer Puffer
+          label = `⏱ ~${est} ms · Ping ${peer.rtt}`;
+          cls = "state delay-" + delayClass(est);
+        }
+      }
       const li = document.createElement("li");
       const n = document.createElement("span");
       n.textContent = name;
       const b = document.createElement("span");
-      b.className = "state " + st;
+      b.className = cls;
       b.textContent = label;
+      b.title = "Geschätzte Verzögerung vom Host bis zu diesem Zuschauer";
       li.append(n, b);
       list.appendChild(li);
     }
@@ -934,8 +983,7 @@
     let answerSent = false;
 
     pc.ontrack = (e) => {
-      try { e.receiver.jitterBufferTarget = 0; } catch {}   // möglichst wenig Verzögerung
-      try { e.receiver.playoutDelayHint = 0; } catch {}
+      applyDelayMode(pc);
       const v = $("#remoteVideo");
       const stream = e.streams[0] || new MediaStream([e.track]);
       if (v.srcObject !== stream) v.srcObject = stream;
@@ -997,18 +1045,50 @@
     $("#viewerWaiting").hidden = false;
   }
 
-  // Statistik-Overlay (Auflösung, FPS, Bitrate, Verbindungsart)
+  // ------------------------------------------------------------------
+  // Delay-Modus (Puffer beim Zuschauer)
+  // ------------------------------------------------------------------
+  function applyDelayMode(pc) {
+    if (!pc) return;
+    const m = DELAY_MODES[settings.delayMode] || DELAY_MODES.low;
+    for (const r of pc.getReceivers()) {
+      try { r.jitterBufferTarget = m.target; } catch {}
+      try { r.playoutDelayHint = m.target == null ? null : m.target / 1000; } catch {}
+    }
+  }
+  function updateDelayModeBtn() {
+    const m = DELAY_MODES[settings.delayMode] || DELAY_MODES.low;
+    $("#delayModeBtn").textContent = `${m.emoji} ${m.label}`;
+    $("#delayModeBtn").title = `Delay-Modus: ${m.desc} – klicken zum Umschalten`;
+  }
+  function cycleDelayMode() {
+    const i = DELAY_ORDER.indexOf(settings.delayMode);
+    settings.delayMode = DELAY_ORDER[(i + 1) % DELAY_ORDER.length];
+    saveSettings();
+    syncSettingInputs();
+    applyDelayMode(S.pc);
+    updateDelayModeBtn();
+    S.delayEma = null; // Anzeige neu einpendeln lassen
+    const m = DELAY_MODES[settings.delayMode];
+    toast(`${m.emoji} Delay-Modus: ${m.label} – ${m.desc}`);
+  }
+  const delayClass = (ms) => (ms < 100 ? "good" : ms < 200 ? "ok" : "bad");
+
+  // Statistik + Delay (Auflösung, FPS, Bitrate, Verbindungsart, Verzögerung)
   function startStats() {
     stopStats();
     S.lastStats = null;
+    S.delayEma = null;
+    S.statsTick = 0;
     S.statsTimer = setInterval(pollStats, 1000);
   }
   function stopStats() {
     clearInterval(S.statsTimer);
     S.statsTimer = null;
+    $("#delayBadge").hidden = true;
   }
   async function pollStats() {
-    if (!S.pc || $("#statsBox").hidden) return;
+    if (!S.pc) return;
     const stats = await S.pc.getStats();
     let vin = null, pair = null;
     stats.forEach((r) => {
@@ -1017,18 +1097,43 @@
     });
     if (!vin) return;
     const now = vin.timestamp;
+    const last = S.lastStats;
     let mbps = 0;
-    if (S.lastStats) mbps = ((vin.bytesReceived - S.lastStats.bytes) * 8) / ((now - S.lastStats.ts) / 1000) / 1e6;
-    S.lastStats = { bytes: vin.bytesReceived, ts: now };
+    if (last) mbps = ((vin.bytesReceived - last.bytes) * 8) / ((now - last.ts) / 1000) / 1e6;
+
+    // Delay = Netz (halber Ping) + Puffer (Jitter-Buffer) + Dekodieren + ~15 ms Aufnahme/Kodieren/Anzeige
+    const jbC = vin.jitterBufferEmittedCount || 0, jbD = vin.jitterBufferDelay || 0;
+    const decF = vin.framesDecoded || 0, decT = vin.totalDecodeTime || 0;
+    const bufferMs = last && jbC > last.jbC ? ((jbD - last.jbD) / (jbC - last.jbC)) * 1000 : jbC ? (jbD / jbC) * 1000 : 0;
+    const decodeMs = last && decF > last.decF ? ((decT - last.decT) / (decF - last.decF)) * 1000 : decF ? (decT / decF) * 1000 : 0;
+    const rttMs = pair && pair.currentRoundTripTime != null ? pair.currentRoundTripTime * 1000 : null;
+    const netMs = rttMs != null ? rttMs / 2 : 0;
+    const raw = netMs + bufferMs + decodeMs + 15;
+    S.delayEma = S.delayEma == null ? raw : S.delayEma * 0.6 + raw * 0.4;
+    const delay = Math.round(S.delayEma);
+    S.lastStats = { bytes: vin.bytesReceived, ts: now, jbC, jbD, decF, decT };
+
+    const badge = $("#delayBadge");
+    badge.hidden = !(isDesktop && settings.showDelay);
+    badge.className = "delay-badge " + delayClass(delay);
+    badge.textContent = `⏱ ~${delay} ms`;
+
+    // Alle 3 Sekunden dem Host melden, damit er den Delay pro Zuschauer sieht
+    if (++S.statsTick % 3 === 0) send({ type: "stats", to: "host", delay, rtt: rttMs != null ? Math.round(rttMs) : null });
+
+    if ($("#statsBox").hidden) return;
     const codec = vin.codecId && stats.get(vin.codecId);
     const local = pair && stats.get(pair.localCandidateId);
     const remote = pair && stats.get(pair.remoteCandidateId);
     const relay = (local && local.candidateType === "relay") || (remote && remote.candidateType === "relay");
+    const m = DELAY_MODES[settings.delayMode] || DELAY_MODES.low;
     $("#statsBox").textContent =
       `${vin.frameWidth || "?"}×${vin.frameHeight || "?"} @ ${Math.round(vin.framesPerSecond || 0)} FPS\n` +
       `${mbps.toFixed(1)} Mbit/s · ${codec ? codec.mimeType.replace("video/", "") : "?"}\n` +
       `Verbindung: ${pair ? (relay ? "TURN-Relay" : "Direkt (P2P)") : "?"}\n` +
-      `Ping: ${pair && pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) + " ms" : "?"}\n` +
+      `Ping: ${rttMs != null ? Math.round(rttMs) + " ms" : "?"}\n` +
+      `Delay: ~${delay} ms (${m.emoji} ${m.label})\n` +
+      `  Netz ${Math.round(netMs)} · Puffer ${Math.round(bufferMs)} · Dekodieren ${Math.round(decodeMs)} · Rest ~15\n` +
       `Verlorene Pakete: ${vin.packetsLost || 0}`;
   }
 
@@ -1040,6 +1145,8 @@
     try { sessionStorage.removeItem(VIEWER_KEY); } catch {}
     releaseWakeLock();
     clearInterval(S.keepAlive);
+    clearInterval(S.hostStatsTimer);
+    S.viewerStats.clear();
     closeViewerPc();
     for (const id of [...S.peers.keys()]) closePeer(id);
     if (S.stream) S.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
@@ -1160,6 +1267,7 @@
         saveSettings();
         applyDesign();
         renderSettingsQuality();
+        if (el.dataset.setting === "delayMode") { applyDelayMode(S.pc); updateDelayModeBtn(); }
         if (el.dataset.setting === "name" || el.dataset.setting === "roomName") prefillForms();
       });
     });
@@ -1356,6 +1464,9 @@
       $("#unmuteBtn").textContent = video.muted ? "🔇 Ton an" : "🔊 Ton aus";
     };
     $("#statsBtn").onclick = () => { $("#statsBox").hidden = !$("#statsBox").hidden; pollStats(); };
+    $("#delayModeBtn").hidden = !isDesktop;
+    $("#delayModeBtn").onclick = cycleDelayMode;
+    updateDelayModeBtn();
     const fullscreen = () => {
       const stage = $("#viewerStage");
       if (document.fullscreenElement) document.exitFullscreen();

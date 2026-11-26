@@ -149,6 +149,19 @@
         </div>
 
         <div class="panel">
+          <h3>⏱ Delay (beim Zuschauen)</h3>
+          <label>Delay-Modus
+            <select data-setting="delayMode">
+              <option value="low">⚡ Niedrig – so wenig Verzögerung wie möglich (Gaming)</option>
+              <option value="normal">⚖️ Normal – Standard des Browsers</option>
+              <option value="smooth">🌊 Flüssig – mehr Puffer, ruckelt weniger bei schlechtem Internet</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" data-setting="showDelay" /> Delay-Anzeige beim Zuschauen einblenden</label>
+          <p class="muted small">Der Delay ist die Zeit, bis das Bild vom Host bei dir ankommt. Unter 100 ms 🟢 · bis 200 ms 🟡 · darüber 🔴. Den Modus kannst du beim Zuschauen auch unten rechts umschalten.</p>
+        </div>
+
+        <div class="panel">
           <h3>👤 Profil</h3>
           <label>Dein Name beim Beitreten
             <input data-setting="name" maxlength="30" placeholder="Zuschauer" />
@@ -265,7 +278,9 @@
           <div class="spinner"></div>
           <p id="viewerWaitingText">Warte auf den Host…</p>
         </div>
+        <div class="delay-badge" id="delayBadge" hidden title="Geschätzte Verzögerung vom Host bis zu dir">⏱ – ms</div>
         <div class="overlay-controls">
+          <button class="btn btn-small" id="delayModeBtn" title="Delay-Modus umschalten">⚡ Niedrig</button>
           <button class="btn btn-small" id="unmuteBtn">🔇 Ton an</button>
           <button class="btn btn-small" id="statsBtn">📊</button>
           <button class="btn btn-small" id="fullscreenBtn">⛶ Vollbild</button>
