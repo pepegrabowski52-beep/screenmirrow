@@ -1,7 +1,7 @@
 {
   "name": "screenmirrow",
   "productName": "ScreenMirrow",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "ScreenMirrow Desktop – Bildschirm teilen in hoher Qualität (bis 60 FPS, Systemton)",
   "main": "main.js",
   "author": "ScreenMirrow",
@@ -11,6 +11,9 @@
     "start": "electron .",
     "dist": "electron-builder --win --publish never"
   },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8"
@@ -19,6 +22,9 @@
     "appId": "app.screenmirrow.desktop",
     "productName": "ScreenMirrow",
     "directories": { "output": "dist" },
+    "publish": [
+      { "provider": "github", "owner": "pepegrabowski52-beep", "repo": "screenmirrow" }
+    ],
     "files": [
       "main.js",
       "preload.js",

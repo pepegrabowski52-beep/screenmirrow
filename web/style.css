@@ -169,6 +169,13 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px r
 .source img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; display: block; }
 .source span { display: block; font-size: 13px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- Update ---------- */
+.update-modal { z-index: 200; backdrop-filter: blur(6px); }
+.update-box { width: min(420px, 100%); align-items: center; text-align: center; gap: 4px; }
+.update-box h3 { margin: 8px 0 0; }
+.progress { width: 100%; height: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin: 14px 0 6px; }
+.progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; }
+
 /* ---------- Toast / Footer ---------- */
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);

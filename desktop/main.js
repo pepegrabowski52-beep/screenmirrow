@@ -1,5 +1,6 @@
 // ScreenMirrow Desktop – Electron Hauptprozess
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const fs = require("fs");
 
@@ -43,7 +44,35 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
 
+  win.webContents.once("did-finish-load", () => setupAutoUpdate(win));
   win.loadFile(path.join(webDir, "index.html"));
+}
+
+// ---------------------------------------------------------------------
+// Automatische Updates über GitHub Releases:
+// Beim Start prüfen -> neue Version laden -> App schließt, installiert,
+// startet neu. Die Webseite in der App zeigt dabei den Fortschritt an.
+// ---------------------------------------------------------------------
+function setupAutoUpdate(win) {
+  if (!app.isPackaged) return; // nicht im Entwicklungsmodus (npm start)
+
+  const send = (status) => {
+    if (!win.isDestroyed()) win.webContents.send("update-status", status);
+  };
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("update-available", (info) => send({ state: "downloading", version: info.version, percent: 0 }));
+  autoUpdater.on("download-progress", (p) => send({ state: "downloading", percent: Math.round(p.percent) }));
+  autoUpdater.on("update-downloaded", (info) => {
+    send({ state: "installing", version: info.version });
+    // kurz anzeigen, dann schließen + still installieren + neu starten
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 2500);
+  });
+  autoUpdater.on("error", (err) => send({ state: "error", message: String((err && err.message) || err) }));
+
+  autoUpdater.checkForUpdates().catch(() => {});
 }
 
 app.whenReady().then(() => {
@@ -62,6 +91,8 @@ app.whenReady().then(() => {
       thumbnail: s.thumbnail.toDataURL(),
     }));
   });
+
+  ipcMain.handle("app-version", () => app.getVersion());
 
   ipcMain.handle("select-source", (_e, id, audio) => {
     selected = { id, audio: !!audio };

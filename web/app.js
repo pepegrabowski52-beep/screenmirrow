@@ -763,7 +763,37 @@
     if (r) $("#resumeCode").textContent = r.code;
   }
 
+  // Desktop-App: Update-Fortschritt anzeigen (kommt vom Electron-Hauptprozess)
+  function setupDesktopUpdates() {
+    if (!desktop) return;
+    if (desktop.getVersion) {
+      desktop.getVersion().then((v) => ($("#desktopBadge").textContent = `Desktop-App v${v} · High Quality`)).catch(() => {});
+    }
+    if (!desktop.onUpdateStatus) return;
+    desktop.onUpdateStatus((s) => {
+      const modal = $("#updateModal");
+      if (s.state === "error") {
+        if (!modal.hidden) {
+          modal.hidden = true;
+          toast("Update fehlgeschlagen – versuche es beim nächsten Start erneut.", true);
+        }
+        return;
+      }
+      modal.hidden = false;
+      if (s.state === "downloading") {
+        if (s.version) modal.dataset.version = s.version;
+        const v = modal.dataset.version ? ` v${modal.dataset.version}` : "";
+        $("#updateText").textContent = `Version${v} wird heruntergeladen… ${s.percent || 0}%`;
+        $("#updateBar").style.width = (s.percent || 0) + "%";
+      } else if (s.state === "installing") {
+        $("#updateText").textContent = `Version v${s.version} wird installiert…`;
+        $("#updateBar").style.width = "100%";
+      }
+    });
+  }
+
   function init() {
+    setupDesktopUpdates();
     // Desktop vs. Browser
     $("#desktopBadge").hidden = !isDesktop;
     $("#downloadBtn").hidden = isDesktop;
