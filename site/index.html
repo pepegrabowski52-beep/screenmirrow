@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ScreenMirrow – Bildschirm teilen</title>
+  <meta name="description" content="Teile deinen Bildschirm live mit Freunden – Raum erstellen, Code + Passwort teilen, fertig." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='4' y='10' width='56' height='36' rx='6' fill='%237c5cff'/><rect x='24' y='50' width='16' height='4' rx='2' fill='%237c5cff'/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" id="brandLink">
+      <span class="logo"></span>
+      <span>Screen<b>Mirrow</b></span>
+    </a>
+    <nav class="mainnav" id="mainNav">
+      <button class="navbtn active" data-nav="home" id="navHome">Start</button>
+      <button class="navbtn" data-nav="news">News <span class="navbadge" id="newsBadge" hidden></span><span class="lock">🔒</span></button>
+      <button class="navbtn" data-nav="settings">Einstellungen <span class="lock">🔒</span></button>
+    </nav>
+    <div class="topbar-right">
+      <span class="badge" id="desktopBadge" hidden>Desktop-App · High Quality</span>
+      <a class="btn btn-ghost" id="downloadBtn" target="_blank" rel="noopener">⬇ Desktop-App laden</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ========================= HOME ========================= -->
+    <section id="view-home" class="view">
+      <div class="hero">
+        <h1>Bildschirm teilen.<br /><span class="grad">Überall. Live.</span></h1>
+        <p>Erstelle einen Raum, gib Code und Passwort weiter – deine Freunde sehen deinen Bildschirm direkt im Browser, egal in welchem Netzwerk.</p>
+      </div>
+
+      <div class="alert" id="configWarning" hidden>
+        ⚠️ Supabase ist noch nicht eingerichtet. Trage deine Daten in <code>web/config.js</code> ein (siehe README).
+      </div>
+
+      <div class="alert alert-ok" id="resumeBox" hidden>
+        Du hast noch einen offenen Raum <b id="resumeCode"></b>.
+        <button class="btn btn-small" id="resumeBtn">Zurück zum Raum</button>
+        <button class="btn btn-small btn-ghost" id="resumeForget">Vergessen</button>
+      </div>
+
+      <div class="cards">
+        <form class="card" id="createForm" autocomplete="off">
+          <div class="card-icon">📡</div>
+          <h2>Raum erstellen</h2>
+          <p class="muted">Du teilst deinen Bildschirm.</p>
+          <label>Raumcode
+            <div class="input-row">
+              <input id="createCode" maxlength="12" required pattern="[A-Za-z0-9]{4,12}" />
+              <button type="button" class="btn btn-ghost btn-icon" id="rerollCode" title="Neuer Code">🎲</button>
+            </div>
+          </label>
+          <label>Passwort
+            <input id="createPass" type="password" minlength="4" required placeholder="mind. 4 Zeichen" />
+          </label>
+          <label>Raumname <span class="muted">(optional)</span>
+            <input id="createName" maxlength="60" placeholder="z.B. Gaming-Abend" />
+          </label>
+          <button class="btn btn-primary" type="submit">Raum erstellen</button>
+        </form>
+
+        <form class="card" id="joinForm" autocomplete="off">
+          <div class="card-icon">👀</div>
+          <h2>Raum beitreten</h2>
+          <p class="muted">Du schaust zu.</p>
+          <label>Raumcode
+            <input id="joinCode" maxlength="12" required placeholder="z.B. K7XQ2P" />
+          </label>
+          <label>Passwort
+            <input id="joinPass" type="password" required />
+          </label>
+          <label>Dein Name <span class="muted">(optional)</span>
+            <input id="joinName" maxlength="30" placeholder="Zuschauer" />
+          </label>
+          <button class="btn btn-primary" type="submit">Beitreten</button>
+        </form>
+      </div>
+
+      <div class="features">
+        <div><b>🔒 Passwortgeschützt</b><span>Nur wer Code + Passwort kennt, kommt rein.</span></div>
+        <div><b>⚡ Peer-to-Peer</b><span>Das Bild geht direkt von dir zu den Zuschauern (WebRTC).</span></div>
+        <div><b>🖥️ Desktop-App</b><span>Bis 60 FPS, höhere Bitrate & Systemton – einfach herunterladen.</span></div>
+      </div>
+
+      <!-- Nur auf der Webseite: Werbung für die App -->
+      <div class="unlock" id="unlockBox">
+        <div class="unlock-head">
+          <h2>🔓 Mehr Features freischalten</h2>
+          <p class="muted">Lade die kostenlose Desktop-App herunter und hol dir alles raus:</p>
+        </div>
+        <div class="unlock-grid">
+          <div><span>⚡</span><b>60 FPS</b> & doppelte Bitrate</div>
+          <div><span>🔊</span><b>Kompletter PC-Ton</b></div>
+          <div><span>⚙️</span><b>Einstellungen</b> & Stream-Voreinstellungen</div>
+          <div><span>🎨</span><b>Designs</b> & Akzentfarben</div>
+          <div><span>📰</span><b>News</b> direkt in der App</div>
+          <div><span>🔄</span><b>Automatische Updates</b></div>
+        </div>
+        <a class="btn btn-primary btn-large" id="unlockDownload" target="_blank" rel="noopener">⬇ Desktop-App laden (Windows)</a>
+      </div>
+    </section>
+
+    <!-- ========================= NEWS (App) ========================= -->
+    <section id="view-news" class="view" hidden>
+      <div class="page-head">
+        <h1>News</h1>
+        <p class="muted">Neuigkeiten und Updates zu ScreenMirrow</p>
+      </div>
+      <div class="news-list" id="newsList"><p class="muted">Lade News…</p></div>
+    </section>
+
+    <!-- ========================= EINSTELLUNGEN (App) ========================= -->
+    <section id="view-settings" class="view" hidden>
+      <div class="page-head">
+        <h1>Einstellungen</h1>
+        <p class="muted">Werden automatisch auf diesem PC gespeichert.</p>
+      </div>
+      <div class="settings-grid">
+        <div class="panel">
+          <h3>🎬 Stream-Voreinstellungen</h3>
+          <label>Standard-Qualität
+            <select data-setting="quality">
+              <option value="balanced">Ausgewogen</option>
+              <option value="smooth">Flüssig (Gaming / Video)</option>
+              <option value="sharp">Scharf (Text / Code)</option>
+              <option value="saver">Datensparend (720p)</option>
+            </select>
+          </label>
+          <label>Standard-Codec
+            <select data-setting="codec">
+              <option value="auto">Automatisch</option>
+              <option value="h264">H.264 (Hardware, wenig CPU)</option>
+              <option value="vp9">VP9 (bessere Qualität)</option>
+              <option value="av1">AV1 (neu, sehr effizient)</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" data-setting="audio" /> Ton standardmäßig mitsenden</label>
+          <label class="check"><input type="checkbox" data-setting="autoShare" /> Nach „Raum erstellen“ sofort Bildschirm-Auswahl öffnen</label>
+          <label class="check"><input type="checkbox" data-setting="autoCopy" /> Einladungslink automatisch kopieren</label>
+          <label class="check"><input type="checkbox" data-setting="joinSound" /> Ton abspielen, wenn jemand beitritt</label>
+        </div>
+
+        <div class="panel">
+          <h3>👤 Profil</h3>
+          <label>Dein Name beim Beitreten
+            <input data-setting="name" maxlength="30" placeholder="Zuschauer" />
+          </label>
+          <label>Standard-Raumname
+            <input data-setting="roomName" maxlength="60" placeholder="z.B. Gaming-Abend" />
+          </label>
+        </div>
+
+        <div class="panel">
+          <h3>🎨 Design</h3>
+          <label>Farbschema
+            <select data-setting="theme">
+              <option value="dark">Dunkel</option>
+              <option value="oled">OLED-Schwarz</option>
+              <option value="light">Hell</option>
+            </select>
+          </label>
+          <div class="field-label">Akzentfarbe</div>
+          <div class="swatches" id="accentSwatches"></div>
+          <label class="check"><input type="checkbox" data-setting="glow" /> Hintergrund-Leuchten</label>
+          <label class="check"><input type="checkbox" data-setting="compact" /> Kompakte Ansicht</label>
+        </div>
+
+        <div class="panel">
+          <h3>ℹ️ Über</h3>
+          <p class="muted">ScreenMirrow Desktop <b id="aboutVersion">–</b><br />Updates werden beim Start automatisch installiert.</p>
+          <button class="btn btn-ghost" id="resetSettings">Auf Standard zurücksetzen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================= HOST ========================= -->
+    <section id="view-host" class="view" hidden>
+      <div class="room-head">
+        <div>
+          <div class="muted small">Dein Raum <span id="hostRoomName"></span></div>
+          <div class="room-code" id="hostCode">------</div>
+        </div>
+        <div class="room-actions">
+          <button class="btn btn-ghost" id="copyLink">🔗 Link kopieren</button>
+          <button class="btn btn-danger" id="closeRoom">Raum schließen</button>
+        </div>
+      </div>
+
+      <div class="host-grid">
+        <div class="stage-wrap">
+          <div class="stage" id="hostStage">
+            <video id="hostPreview" autoplay muted playsinline></video>
+            <div class="stage-empty" id="hostEmpty">
+              <div class="big">🖥️</div>
+              <p>Noch nichts geteilt.</p>
+              <button class="btn btn-primary btn-large" id="startShare">Bildschirm teilen</button>
+            </div>
+            <div class="live-pill" id="livePill" hidden>● LIVE</div>
+          </div>
+          <div class="stage-bar">
+            <button class="btn" id="switchShare" disabled>🔄 Anderen Bildschirm</button>
+            <button class="btn btn-danger" id="stopShare" disabled>⏹ Teilen beenden</button>
+            <span class="muted small" id="hostTrackInfo"></span>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <h3>Qualität</h3>
+          <label>Modus
+            <select id="qualitySelect">
+              <option value="balanced">Ausgewogen</option>
+              <option value="smooth">Flüssig (Gaming / Video)</option>
+              <option value="sharp">Scharf (Text / Code)</option>
+              <option value="saver">Datensparend (720p)</option>
+            </select>
+          </label>
+          <label>Codec
+            <select id="codecSelect">
+              <option value="auto">Automatisch</option>
+              <option value="h264">H.264 (Hardware, wenig CPU)</option>
+              <option value="vp9">VP9 (bessere Qualität)</option>
+              <option value="av1">AV1 (neu, sehr effizient)</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="audioCheck" checked /> Ton mitsenden</label>
+          <p class="muted small" id="qualityInfo"></p>
+          <div class="upsell" id="upsell">
+            💡 Mit der <a id="upsellLink" target="_blank" rel="noopener">Desktop-App</a> bekommst du bis zu 60 FPS & mehr Bitrate.
+          </div>
+
+          <h3>Zuschauer <span class="count" id="viewerCount">0</span></h3>
+          <ul class="viewer-list" id="viewerList"><li class="muted">Noch niemand da…</li></ul>
+          <p class="muted small">Tipp: Dein Upload wird pro Zuschauer gebraucht. Bei vielen Zuschauern „Ausgewogen“ oder „Datensparend“ wählen.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========================= VIEWER ========================= -->
+    <section id="view-viewer" class="view" hidden>
+      <div class="room-head">
+        <div>
+          <div class="muted small">Du schaust zu in</div>
+          <div class="room-code" id="viewCode">------</div>
+        </div>
+        <div class="room-actions">
+          <button class="btn btn-ghost" id="leaveRoom">Verlassen</button>
+        </div>
+      </div>
+
+      <div class="stage viewer-stage" id="viewerStage">
+        <video id="remoteVideo" autoplay playsinline muted></video>
+        <div class="stage-empty" id="viewerWaiting">
+          <div class="spinner"></div>
+          <p id="viewerWaitingText">Warte auf den Host…</p>
+        </div>
+        <div class="overlay-controls">
+          <button class="btn btn-small" id="unmuteBtn">🔇 Ton an</button>
+          <button class="btn btn-small" id="statsBtn">📊</button>
+          <button class="btn btn-small" id="fullscreenBtn">⛶ Vollbild</button>
+        </div>
+        <div class="stats" id="statsBox" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bildschirm-Auswahl (nur Desktop-App) -->
+  <div class="modal" id="pickerModal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Was möchtest du teilen?</h3>
+        <button class="btn btn-ghost btn-icon" id="pickerClose">✕</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-kind="screen">Bildschirme</button>
+        <button class="tab" data-kind="window">Fenster</button>
+      </div>
+      <div class="source-grid" id="sourceGrid"></div>
+    </div>
+  </div>
+
+  <!-- Gesperrte Features auf der Webseite -->
+  <div class="modal" id="lockModal" hidden>
+    <div class="modal-box lock-box">
+      <div class="big">🔒</div>
+      <h3 id="lockTitle">Nur in der Desktop-App</h3>
+      <p class="muted" id="lockText"></p>
+      <ul class="lock-list">
+        <li>⚡ 60 FPS & doppelte Bitrate</li>
+        <li>🔊 Kompletter PC-Ton</li>
+        <li>⚙️ Einstellungen & Designs</li>
+        <li>📰 News & automatische Updates</li>
+      </ul>
+      <a class="btn btn-primary btn-large" id="lockDownload" target="_blank" rel="noopener">⬇ App kostenlos laden</a>
+      <button class="btn btn-ghost" id="lockClose">Später</button>
+    </div>
+  </div>
+
+  <!-- Update-Anzeige (nur Desktop-App) -->
+  <div class="modal update-modal" id="updateModal" hidden>
+    <div class="modal-box update-box">
+      <div class="big">⬇️</div>
+      <h3>Update wird durchgeführt</h3>
+      <p class="muted" id="updateText">Neue Version wird heruntergeladen…</p>
+      <div class="progress"><div class="progress-bar" id="updateBar"></div></div>
+      <p class="muted small">Die App schließt sich gleich und startet mit der neuen Version neu.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <footer class="footer muted small">ScreenMirrow · WebRTC + Supabase · Peer-to-Peer</footer>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

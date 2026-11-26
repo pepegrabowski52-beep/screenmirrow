@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-26-v140",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.4.0 – Neue Qualitätsmodi bis 8K 💀",
+      "text": "Die Qualität hat jetzt 6 Modi – jeweils mit empfohlener CPU, Grafikkarte und Internet:\n🐢 Ultra Low – 480p · 15 FPS\n⚖️ Medium – 720p · 30 FPS\n🔥 High – 1080p · 60 FPS\n⚡ Killer – 4K · bis 120 FPS\n💀 Maximum – bis 8K · bis 280 FPS (experimentell)\n🛠️ Custom – Auflösung und FPS (1–280) selbst wählen\n\nTipp: Mehr als dein Monitor hat, geht nicht. Was wirklich ankommt, steht unter der Vorschau."
+    },
+    {
       "id": "2026-11-26-v131",
       "date": "2026-11-26",
       "tag": "Fix",

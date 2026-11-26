@@ -243,6 +243,17 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px c
 .lock-list { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .lock-box .btn { width: 100%; }
 
+/* ---------- Qualitätsmodi ---------- */
+.custom-box { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rec { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 13px; }
+.rec-title { font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; }
+.rec-title span { color: var(--muted); font-weight: 400; }
+.rec-row { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 3px 0; }
+.rec-row b { color: var(--muted); font-weight: 500; }
+.rec-note { margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+.rec-note.exp { background: color-mix(in srgb, var(--danger) 12%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); }
+.rec-note.warn { background: rgba(250, 204, 21, .1); border: 1px solid rgba(250, 204, 21, .35); }
+
 /* ---------- Update ---------- */
 .update-modal { z-index: 200; backdrop-filter: blur(6px); }
 .update-box { width: min(420px, 100%); align-items: center; text-align: center; gap: 4px; }

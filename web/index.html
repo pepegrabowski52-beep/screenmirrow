@@ -123,13 +123,17 @@
         <div class="panel">
           <h3>🎬 Stream-Voreinstellungen</h3>
           <label>Standard-Qualität
-            <select data-setting="quality">
-              <option value="balanced">Ausgewogen</option>
-              <option value="smooth">Flüssig (Gaming / Video)</option>
-              <option value="sharp">Scharf (Text / Code)</option>
-              <option value="saver">Datensparend (720p)</option>
-            </select>
+            <select data-setting="quality" class="quality-select"></select>
           </label>
+          <div class="custom-box" id="settingsCustomBox" hidden>
+            <label>Auflösung
+              <select data-setting="customRes" class="custom-res"></select>
+            </label>
+            <label>FPS (1–280)
+              <input data-setting="customFps" type="number" min="1" max="280" step="1" list="fpsPresets" />
+            </label>
+          </div>
+          <div class="rec" id="settingsRec"></div>
           <label>Standard-Codec
             <select data-setting="codec">
               <option value="auto">Automatisch</option>
@@ -211,13 +215,17 @@
         <aside class="panel">
           <h3>Qualität</h3>
           <label>Modus
-            <select id="qualitySelect">
-              <option value="balanced">Ausgewogen</option>
-              <option value="smooth">Flüssig (Gaming / Video)</option>
-              <option value="sharp">Scharf (Text / Code)</option>
-              <option value="saver">Datensparend (720p)</option>
-            </select>
+            <select id="qualitySelect" class="quality-select"></select>
           </label>
+          <div class="custom-box" id="customBox" hidden>
+            <label>Auflösung
+              <select id="customRes" class="custom-res"></select>
+            </label>
+            <label>FPS (1–280)
+              <input id="customFps" type="number" min="1" max="280" step="1" list="fpsPresets" />
+            </label>
+          </div>
+          <div class="rec" id="qualityRec"></div>
           <label>Codec
             <select id="codecSelect">
               <option value="auto">Automatisch</option>
@@ -234,7 +242,7 @@
 
           <h3>Zuschauer <span class="count" id="viewerCount">0</span></h3>
           <ul class="viewer-list" id="viewerList"><li class="muted">Noch niemand da…</li></ul>
-          <p class="muted small">Tipp: Dein Upload wird pro Zuschauer gebraucht. Bei vielen Zuschauern „Ausgewogen“ oder „Datensparend“ wählen.</p>
+          <p class="muted small">Tipp: Dein Upload wird pro Zuschauer gebraucht. Bei vielen Zuschauern „Medium“ oder „Ultra Low“ wählen.</p>
         </aside>
       </div>
     </section>
@@ -281,6 +289,12 @@
       <div class="source-grid" id="sourceGrid"></div>
     </div>
   </div>
+
+  <datalist id="fpsPresets">
+    <option value="15"></option><option value="24"></option><option value="30"></option><option value="48"></option>
+    <option value="60"></option><option value="75"></option><option value="90"></option><option value="120"></option>
+    <option value="144"></option><option value="165"></option><option value="240"></option><option value="280"></option>
+  </datalist>
 
   <!-- Gesperrte Features auf der Webseite -->
   <div class="modal" id="lockModal" hidden>

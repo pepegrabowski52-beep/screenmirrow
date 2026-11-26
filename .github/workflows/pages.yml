@@ -1,10 +1,12 @@
-# Veröffentlicht den Ordner /web automatisch auf GitHub Pages
+# Veröffentlicht die Webseite auf GitHub Pages.
+# Die Webseite ist eingefroren (Ordner /site). Neue Features gibt es nur in der App (/web).
+# Nur die News (web/news.json) werden weiterhin aktualisiert – die App lädt sie von hier.
 name: Webseite veröffentlichen
 
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "web/news.json", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,9 +26,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Webseite + News zusammenstellen
+        run: |
+          mkdir _site
+          cp -r site/. _site/
+          cp web/news.json _site/news.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -149,9 +149,11 @@ cd desktop; npm run dist
 ## Projektstruktur
 
 ```
-web/                 Die Webseite (HTML/CSS/JS, kein Build nötig)
-  config.js          ← HIER deine Supabase-/TURN-Daten eintragen
+site/                Die Webseite (eingefroren – bekommt keine neuen Features mehr)
+web/                 Oberfläche der Desktop-App (hier kommen neue Features rein)
+  config.js          ← Supabase-/TURN-Daten (bei Änderung auch site/config.js anpassen!)
   app.js             WebRTC + Supabase Logik
+  news.json          News für die App – wird mit der Webseite veröffentlicht
 desktop/             Electron Desktop-App (lädt die Dateien aus web/)
 supabase/schema.sql  Datenbank: Räume + Passwortprüfung
 .github/workflows/   Automatisch: Webseite veröffentlichen + .exe bauen

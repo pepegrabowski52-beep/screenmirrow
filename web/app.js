@@ -16,10 +16,63 @@
   const NEWS_SEEN_KEY = "screenmirrow_news_seen";
 
   // ------------------------------------------------------------------
+  // Qualitätsmodi + empfohlene Hardware
+  // ------------------------------------------------------------------
+  const RES_LABEL = { 480: "480p", 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K", 2880: "5K", 4320: "8K" };
+  const resLabel = (h) => RES_LABEL[h] || h + "p";
+  const CUSTOM_RES = [480, 720, 1080, 1440, 2160, 2880, 4320];
+  const QUALITY = {
+    ultralow: {
+      label: "Ultra Low", emoji: "🐢", res: 480, fps: 15, bitrate: 0.8e6, hint: "motion", degradation: "maintain-framerate",
+      rec: { cpu: "Jeder Dual-Core (z.B. Intel Celeron / Pentium)", gpu: "Keine Grafikkarte nötig", net: "≈ 1 Mbit/s Upload pro Zuschauer" },
+    },
+    medium: {
+      label: "Medium", emoji: "⚖️", res: 720, fps: 30, bitrate: 3e6, hint: "", degradation: "balanced",
+      rec: { cpu: "Intel Core i3 / AMD Ryzen 3", gpu: "Onboard-Grafik (Intel UHD / AMD Radeon Vega)", net: "≈ 3 Mbit/s Upload pro Zuschauer" },
+    },
+    high: {
+      label: "High", emoji: "🔥", res: 1080, fps: 60, bitrate: 10e6, hint: "motion", degradation: "maintain-framerate",
+      rec: { cpu: "Intel Core i5 / AMD Ryzen 5", gpu: "GTX 1650 / RX 6500 XT / Intel Iris Xe", net: "≈ 10 Mbit/s Upload pro Zuschauer" },
+    },
+    killer: {
+      label: "Killer", emoji: "⚡", res: 2160, fps: 120, bitrate: 35e6, hint: "motion", degradation: "maintain-framerate",
+      rec: { cpu: "Intel Core i7 (12. Gen+) / AMD Ryzen 7 5800X", gpu: "RTX 3070 / RX 6800 oder besser", net: "≈ 35 Mbit/s Upload pro Zuschauer", extra: "4K-Monitor mit 120 Hz" },
+    },
+    maximum: {
+      label: "Maximum", emoji: "💀", res: 4320, fps: 280, bitrate: 80e6, hint: "motion", degradation: "maintain-framerate", experimental: true,
+      rec: { cpu: "Intel Core i9-14900K / AMD Ryzen 9 7950X3D", gpu: "RTX 4090 / RX 7900 XTX", net: "≈ 80 Mbit/s Upload pro Zuschauer", extra: "8K-Monitor oder 240-Hz+-Monitor" },
+    },
+    custom: { label: "Custom", emoji: "🛠️" },
+  };
+  const TIERS = ["ultralow", "medium", "high", "killer", "maximum"];
+  // alte Einstellungen (vor v1.4) auf neue Modi umstellen
+  const QUALITY_MIGRATE = { balanced: "high", smooth: "high", sharp: "high", saver: "medium" };
+
+  function customQuality(resIn, fpsIn) {
+    const res = CUSTOM_RES.includes(+resIn) ? +resIn : 1080;
+    const fps = Math.min(280, Math.max(1, Math.round(+fpsIn) || 60));
+    const pixelRate = Math.round((res * 16) / 9) * res * fps;
+    const bitrate = Math.min(80e6, Math.max(0.5e6, pixelRate * 0.05));
+    // Empfehlung vom kleinsten Modus übernehmen, der mindestens so viel leistet
+    const tier = TIERS.find((k) => Math.round((QUALITY[k].res * 16) / 9) * QUALITY[k].res * QUALITY[k].fps >= pixelRate) || "maximum";
+    const t = QUALITY[tier];
+    return {
+      label: `Custom (${resLabel(res)} · ${fps} FPS)`, emoji: "🛠️", res, fps, bitrate,
+      hint: fps >= 45 ? "motion" : "", degradation: fps >= 45 ? "maintain-framerate" : "balanced",
+      experimental: res > 2160 || fps > 144, tierLabel: t.label,
+      rec: { ...t.rec, net: `≈ ${Math.ceil(bitrate / 1e6)} Mbit/s Upload pro Zuschauer` },
+    };
+  }
+  function resolveQuality(key, res, fps) {
+    if (key === "custom") return customQuality(res, fps);
+    return QUALITY[key] || QUALITY.high;
+  }
+
+  // ------------------------------------------------------------------
   // Einstellungen (nur Desktop-App; die Webseite nutzt immer die Standards)
   // ------------------------------------------------------------------
   const DEFAULTS = {
-    quality: "balanced", codec: isDesktop ? "h264" : "auto", audio: true,
+    quality: "high", customRes: "1440", customFps: "90", codec: isDesktop ? "h264" : "auto", audio: true,
     autoShare: false, autoCopy: true, joinSound: true,
     name: "", roomName: "",
     theme: "dark", accent: "violet", glow: true, compact: false,
@@ -38,22 +91,19 @@
   function loadSettings() {
     let saved = {};
     if (isDesktop) { try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch {} }
+    if (QUALITY_MIGRATE[saved.quality]) saved.quality = QUALITY_MIGRATE[saved.quality];
+    if (saved.quality && !QUALITY[saved.quality]) delete saved.quality;
     return { ...DEFAULTS, ...saved };
   }
   function saveSettings() {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
   }
 
-  // ------------------------------------------------------------------
-  // Qualitäts-Presets (Desktop-App bekommt mehr FPS + Bitrate)
-  // ------------------------------------------------------------------
-  const PRESETS = {
-    balanced: { label: "Ausgewogen", fps: isDesktop ? 60 : 30, maxHeight: 1080, bitrate: isDesktop ? 10e6 : 5e6, hint: "", degradation: "balanced" },
-    smooth:   { label: "Flüssig",    fps: 60,                    maxHeight: 1080, bitrate: isDesktop ? 18e6 : 8e6, hint: "motion", degradation: "maintain-framerate" },
-    sharp:    { label: "Scharf",     fps: 30,                    maxHeight: isDesktop ? 2160 : 1440, bitrate: isDesktop ? 16e6 : 7e6, hint: "detail", degradation: "maintain-resolution" },
-    saver:    { label: "Sparend",    fps: 30,                    maxHeight: 720,  bitrate: 2.5e6, hint: "motion", degradation: "balanced" },
+  // Aktuell im Raum gewählter Modus
+  const preset = () => {
+    const q = resolveQuality($("#qualitySelect").value, $("#customRes").value, $("#customFps").value);
+    return { ...q, maxHeight: q.res };
   };
-  const preset = () => PRESETS[$("#qualitySelect").value] || PRESETS.balanced;
 
   // ------------------------------------------------------------------
   // Zustand
@@ -268,8 +318,11 @@
     if (isDesktop && !S.stream) {
       // Stream-Voreinstellungen aus den Einstellungen
       $("#qualitySelect").value = settings.quality;
+      $("#customRes").value = String(settings.customRes);
+      $("#customFps").value = settings.customFps;
       $("#codecSelect").value = settings.codec;
       $("#audioCheck").checked = !!settings.audio;
+      onQualityChange();
     }
     $("#hostCode").textContent = S.code;
     $("#hostRoomName").textContent = S.roomName ? "· " + S.roomName : "";
@@ -457,7 +510,7 @@
     }
 
     const constraints = {
-      video: { frameRate: { ideal: p.fps, max: p.fps }, width: { max: 3840 }, height: { max: 2160 } },
+      video: { frameRate: { ideal: p.fps, max: p.fps }, width: { max: 7680 }, height: { max: 4320 } },
       audio: audio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
     };
     if (!isDesktop) Object.assign(constraints, { systemAudio: "include", selfBrowserSurface: "exclude", surfaceSwitching: "include" });
@@ -533,7 +586,15 @@
   }
 
   async function onQualityChange() {
+    const fpsEl = $("#customFps");
+    fpsEl.value = Math.min(280, Math.max(1, Math.round(+fpsEl.value) || 60));
     const p = preset();
+    // H.264 kann kein 8K -> automatisch auf AV1 umstellen
+    if (p.res > 2160 && $("#codecSelect").value === "h264") {
+      $("#codecSelect").value = "av1";
+      toast("Für über 4K wurde der Codec auf AV1 umgestellt (H.264 schafft kein 8K).");
+      if (S.stream && S.peers.size) restartAllPeers();
+    }
     if (S.stream) {
       const vt = S.stream.getVideoTracks()[0];
       try { vt.contentHint = p.hint; } catch {}
@@ -551,8 +612,10 @@
     $("#switchShare").disabled = !live;
     const p = preset();
     const n = Math.max(1, S.viewers.size);
+    $("#customBox").hidden = $("#qualitySelect").value !== "custom";
+    renderRec($("#qualityRec"), p);
     $("#qualityInfo").textContent =
-      `Bis ${p.fps} FPS · max. ${p.maxHeight}p · bis ${(p.bitrate / 1e6).toFixed(1)} Mbit/s pro Zuschauer ` +
+      `${p.emoji} ${p.label}: bis ${resLabel(p.res)} · ${p.fps} FPS · bis ${(p.bitrate / 1e6).toFixed(1)} Mbit/s pro Zuschauer ` +
       `(dein Upload: ~${((p.bitrate * n) / 1e6).toFixed(0)} Mbit/s bei ${n} Zuschauer${n > 1 ? "n" : ""}).`;
     if (live) {
       const s = S.stream.getVideoTracks()[0].getSettings();
@@ -561,6 +624,77 @@
     } else {
       $("#hostTrackInfo").textContent = "";
     }
+  }
+
+  // Karte "Empfohlene Hardware" für einen Modus
+  function renderRec(el, q) {
+    if (!el || !q.rec) return;
+    el.textContent = "";
+    const title = document.createElement("div");
+    title.className = "rec-title";
+    title.append("Empfohlene Hardware");
+    const sub = document.createElement("span");
+    sub.textContent = q.tierLabel ? `wie ${q.tierLabel}` : `${resLabel(q.res)} · ${q.fps} FPS`;
+    title.appendChild(sub);
+    el.appendChild(title);
+    const rows = [["🧠 CPU", q.rec.cpu], ["🎮 GPU", q.rec.gpu], ["🌐 Internet", q.rec.net]];
+    if (q.rec.extra) rows.push(["🖥️ Monitor", q.rec.extra]);
+    for (const [k, v] of rows) {
+      const row = document.createElement("div");
+      row.className = "rec-row";
+      const b = document.createElement("b");
+      b.textContent = k;
+      const s = document.createElement("span");
+      s.textContent = v;
+      row.append(b, s);
+      el.appendChild(row);
+    }
+    if (q.experimental) {
+      const n = document.createElement("div");
+      n.className = "rec-note exp";
+      n.textContent = "💀 Experimentell: Mehr als dein Monitor hat, geht nicht – und was wirklich ankommt, hängt von Grafikkarte, Encoder und Internet ab. Die echten Werte siehst du unter der Vorschau.";
+      el.appendChild(n);
+    }
+    if (q.bitrate >= 15e6) {
+      const min = Math.max(1, Math.round((500 * 8) / (q.bitrate / 1e6) / 60));
+      const n = document.createElement("div");
+      n.className = "rec-note warn";
+      n.textContent = `⚠️ Läuft ein Zuschauer über den TURN-Umweg (z.B. Handynetz), sind die 500 MB nach ca. ${min} Min. verbraucht.`;
+      el.appendChild(n);
+    }
+  }
+
+  // Auswahllisten für Modi + Custom-Auflösungen füllen
+  function fillQualitySelects() {
+    document.querySelectorAll(".quality-select").forEach((sel) => {
+      sel.textContent = "";
+      for (const [key, q] of Object.entries(QUALITY)) {
+        const o = document.createElement("option");
+        o.value = key;
+        o.textContent = key === "custom"
+          ? `${q.emoji} Custom – eigene Auflösung & FPS`
+          : `${q.emoji} ${q.label} – ${resLabel(q.res)} · bis ${q.fps} FPS${q.experimental ? " (experimentell)" : ""}`;
+        sel.appendChild(o);
+      }
+      sel.value = "high";
+    });
+    document.querySelectorAll(".custom-res").forEach((sel) => {
+      sel.textContent = "";
+      for (const r of CUSTOM_RES) {
+        const o = document.createElement("option");
+        o.value = String(r);
+        o.textContent = resLabel(r);
+        sel.appendChild(o);
+      }
+      sel.value = "1080";
+    });
+    $("#customFps").value = 60;
+  }
+
+  // Einstellungen-Seite: Custom-Felder + Empfehlung für den Standard-Modus
+  function renderSettingsQuality() {
+    $("#settingsCustomBox").hidden = settings.quality !== "custom";
+    renderRec($("#settingsRec"), resolveQuality(settings.quality, settings.customRes, settings.customFps));
   }
 
   function renderViewers() {
@@ -1021,9 +1155,11 @@
     document.querySelectorAll("[data-setting]").forEach((el) => {
       const isText = el.tagName === "INPUT" && el.type !== "checkbox";
       el.addEventListener(isText ? "input" : "change", () => {
+        if (el.dataset.setting === "customFps") el.value = Math.min(280, Math.max(1, Math.round(+el.value) || 60));
         settings[el.dataset.setting] = el.type === "checkbox" ? el.checked : el.value;
         saveSettings();
         applyDesign();
+        renderSettingsQuality();
         if (el.dataset.setting === "name" || el.dataset.setting === "roomName") prefillForms();
       });
     });
@@ -1046,12 +1182,14 @@
       syncSettingInputs();
       applyDesign();
       prefillForms();
+      renderSettingsQuality();
       toast("Einstellungen zurückgesetzt");
     };
 
     if (desktop.getVersion) desktop.getVersion().then((v) => ($("#aboutVersion").textContent = "v" + v)).catch(() => {});
     applyDesign();
     prefillForms();
+    renderSettingsQuality();
   }
 
   // ------------------------------------------------------------------
@@ -1155,6 +1293,7 @@
   function init() {
     setupDesktopUpdates();
     setupNav();
+    fillQualitySelects();
     setupSettings();
     // Desktop vs. Browser
     $("#desktopBadge").hidden = !isDesktop;
@@ -1199,6 +1338,8 @@
     $("#closeRoom").onclick = closeRoom;
     $("#copyLink").onclick = copyLink;
     $("#qualitySelect").onchange = onQualityChange;
+    $("#customRes").onchange = onQualityChange;
+    $("#customFps").onchange = onQualityChange;
     $("#codecSelect").onchange = () => { if (S.stream && S.peers.size) restartAllPeers(); };
     $("#resumeBtn").onclick = async () => {
       try { await enterHost(savedHostRoom()); }
