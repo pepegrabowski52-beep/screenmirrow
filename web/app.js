@@ -12,6 +12,37 @@
   const isDesktop = !!desktop;
   const $ = (s) => document.querySelector(s);
   const HOST_KEY = "screenmirrow_host";
+  const SETTINGS_KEY = "screenmirrow_settings";
+  const NEWS_SEEN_KEY = "screenmirrow_news_seen";
+
+  // ------------------------------------------------------------------
+  // Einstellungen (nur Desktop-App; die Webseite nutzt immer die Standards)
+  // ------------------------------------------------------------------
+  const DEFAULTS = {
+    quality: "balanced", codec: isDesktop ? "h264" : "auto", audio: true,
+    autoShare: false, autoCopy: true, joinSound: true,
+    name: "", roomName: "",
+    theme: "dark", accent: "violet", glow: true, compact: false,
+  };
+  // [Akzent, Verlauf-Ende, Zweitfarbe]
+  const ACCENTS = {
+    violet: ["#7c5cff", "#5b8cff", "#22d3ee", "Violett"],
+    blue:   ["#3b82f6", "#06b6d4", "#38bdf8", "Blau"],
+    green:  ["#16a34a", "#14b8a6", "#4ade80", "Grün"],
+    pink:   ["#db2777", "#f43f5e", "#f472b6", "Pink"],
+    orange: ["#ea580c", "#f59e0b", "#fbbf24", "Orange"],
+    red:    ["#dc2626", "#e11d48", "#fb7185", "Rot"],
+  };
+  const settings = loadSettings();
+
+  function loadSettings() {
+    let saved = {};
+    if (isDesktop) { try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch {} }
+    return { ...DEFAULTS, ...saved };
+  }
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+  }
 
   // ------------------------------------------------------------------
   // Qualitäts-Presets (Desktop-App bekommt mehr FPS + Bitrate)
@@ -65,8 +96,14 @@
     toastTimer = setTimeout(() => (t.hidden = true), error ? 6000 : 3000);
   }
   function show(view) {
-    for (const v of ["home", "host", "viewer"]) $("#view-" + v).hidden = v !== view;
+    for (const v of ["home", "host", "viewer", "news", "settings"]) $("#view-" + v).hidden = v !== view;
+    const nav = view === "news" || view === "settings" ? view : "home";
+    document.querySelectorAll(".navbtn").forEach((b) => b.classList.toggle("active", b.dataset.nav === nav));
+    $("#navHome").textContent = S.role ? "🔴 Raum" : "Start";
     window.scrollTo(0, 0);
+  }
+  function goHome() {
+    show(S.role === "host" ? "host" : S.role === "viewer" ? "viewer" : "home");
   }
   function errMsg(e) {
     return (e && (e.message || e.error_description || e.msg)) || String(e);
@@ -201,6 +238,10 @@
       const room = { code: data.code, channel: data.channel, hostToken: data.host_token, name };
       try { localStorage.setItem(HOST_KEY, JSON.stringify(room)); } catch {}
       await enterHost(room);
+      if (isDesktop) {
+        if (settings.autoCopy) copyLink();
+        if (settings.autoShare) startShare();
+      }
     } catch (err) {
       toast(errMsg(err), true);
     } finally {
@@ -218,6 +259,12 @@
     }
     await loadIceServers();
     await connectRealtime(hostOnSignal, () => send({ type: "hello" }));
+    if (isDesktop && !S.stream) {
+      // Stream-Voreinstellungen aus den Einstellungen
+      $("#qualitySelect").value = settings.quality;
+      $("#codecSelect").value = settings.codec;
+      $("#audioCheck").checked = !!settings.audio;
+    }
     $("#hostCode").textContent = S.code;
     $("#hostRoomName").textContent = S.roomName ? "· " + S.roomName : "";
     renderViewers();
@@ -231,12 +278,15 @@
     if (m.to && m.to !== "host") return;
     const id = m.from;
     switch (m.type) {
-      case "join":
+      case "join": {
+        const isNew = !S.viewers.has(id);
         S.viewers.set(id, (m.name || "Zuschauer").slice(0, 30));
         renderViewers();
+        if (isNew) onViewerJoined(S.viewers.get(id));
         if (S.stream) await createPeer(id);
         else send({ type: "waiting", to: id });
         break;
+      }
       case "answer": {
         const peer = S.peers.get(id);
         if (!peer || peer.sid !== m.sid || peer.pc.signalingState !== "have-local-offer") return;
@@ -828,20 +878,220 @@
     });
   }
 
+  // ------------------------------------------------------------------
+  // Beitritts-Hinweis (Toast + Ton)
+  // ------------------------------------------------------------------
+  function onViewerJoined(name) {
+    toast(`👋 ${name} ist beigetreten`);
+    if (isDesktop && settings.joinSound) playPing();
+  }
+  function playPing() {
+    try {
+      const ctx = new AudioContext();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = ctx.currentTime;
+      o.type = "sine";
+      o.frequency.setValueAtTime(880, t);
+      o.frequency.setValueAtTime(1320, t + 0.12);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.4);
+      o.onended = () => ctx.close();
+    } catch {}
+  }
+
+  // ------------------------------------------------------------------
+  // Einstellungen-Seite + Design
+  // ------------------------------------------------------------------
+  function applyDesign() {
+    if (!isDesktop) return;
+    const root = document.documentElement;
+    root.dataset.theme = settings.theme;
+    root.dataset.glow = settings.glow ? "on" : "off";
+    root.dataset.compact = settings.compact ? "on" : "off";
+    const [a, b, c] = ACCENTS[settings.accent] || ACCENTS.violet;
+    root.style.setProperty("--accent", a);
+    root.style.setProperty("--accent-b", b);
+    root.style.setProperty("--accent2", c);
+    document.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.accent === settings.accent));
+  }
+
+  function syncSettingInputs() {
+    document.querySelectorAll("[data-setting]").forEach((el) => {
+      const v = settings[el.dataset.setting];
+      if (el.type === "checkbox") el.checked = !!v;
+      else el.value = v ?? "";
+    });
+  }
+
+  function prefillForms() {
+    if (!isDesktop) return;
+    $("#joinName").value = settings.name || "";
+    $("#createName").value = settings.roomName || "";
+  }
+
+  function setupSettings() {
+    if (!isDesktop) return;
+    syncSettingInputs();
+    document.querySelectorAll("[data-setting]").forEach((el) => {
+      const isText = el.tagName === "INPUT" && el.type !== "checkbox";
+      el.addEventListener(isText ? "input" : "change", () => {
+        settings[el.dataset.setting] = el.type === "checkbox" ? el.checked : el.value;
+        saveSettings();
+        applyDesign();
+        if (el.dataset.setting === "name" || el.dataset.setting === "roomName") prefillForms();
+      });
+    });
+
+    const box = $("#accentSwatches");
+    for (const [key, [color, , , label]] of Object.entries(ACCENTS)) {
+      const b = document.createElement("button");
+      b.className = "swatch";
+      b.style.background = color;
+      b.title = label;
+      b.dataset.accent = key;
+      b.onclick = () => { settings.accent = key; saveSettings(); applyDesign(); };
+      box.appendChild(b);
+    }
+
+    $("#resetSettings").onclick = () => {
+      if (!confirm("Alle Einstellungen auf Standard zurücksetzen?")) return;
+      Object.assign(settings, DEFAULTS);
+      saveSettings();
+      syncSettingInputs();
+      applyDesign();
+      prefillForms();
+      toast("Einstellungen zurückgesetzt");
+    };
+
+    if (desktop.getVersion) desktop.getVersion().then((v) => ($("#aboutVersion").textContent = "v" + v)).catch(() => {});
+    applyDesign();
+    prefillForms();
+  }
+
+  // ------------------------------------------------------------------
+  // News (kommen als news.json von der Webseite -> ohne App-Update änderbar)
+  // ------------------------------------------------------------------
+  let newsItems = [];
+  function seenNews() {
+    try { return new Set(JSON.parse(localStorage.getItem(NEWS_SEEN_KEY) || "[]")); } catch { return new Set(); }
+  }
+  function markNewsSeen() {
+    try { localStorage.setItem(NEWS_SEEN_KEY, JSON.stringify(newsItems.map((n) => n.id))); } catch {}
+    $("#newsBadge").hidden = true;
+  }
+  async function loadNews() {
+    if (!isDesktop) return;
+    const base = shareBase();
+    if (!base) return;
+    try {
+      const res = await fetch(base + "news.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      newsItems = Array.isArray(data.items) ? data.items : [];
+      renderNews();
+      if (!$("#view-news").hidden) markNewsSeen();
+    } catch (e) {
+      if (!newsItems.length) $("#newsList").innerHTML = '<p class="muted">News konnten nicht geladen werden. Bist du online?</p>';
+    }
+  }
+  function renderNews() {
+    const list = $("#newsList");
+    list.textContent = "";
+    const seen = seenNews();
+    if (!newsItems.length) list.innerHTML = '<p class="muted">Noch keine News.</p>';
+    for (const it of newsItems) {
+      const card = document.createElement("article");
+      card.className = "news-item" + (seen.has(it.id) ? "" : " unread");
+      const meta = document.createElement("div");
+      meta.className = "news-meta";
+      if (it.tag) {
+        const tag = document.createElement("span");
+        tag.className = "news-tag";
+        tag.textContent = it.tag;
+        meta.appendChild(tag);
+      }
+      if (it.date) {
+        const d = document.createElement("span");
+        d.className = "muted small";
+        const dt = new Date(it.date);
+        d.textContent = isNaN(dt) ? it.date : dt.toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" });
+        meta.appendChild(d);
+      }
+      const h = document.createElement("h3");
+      h.textContent = it.title || "";
+      const p = document.createElement("p");
+      p.textContent = it.text || "";
+      card.append(meta, h, p);
+      if (it.link && /^https:\/\//.test(it.link)) {
+        const a = document.createElement("a");
+        a.href = it.link;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = it.linkText || "Mehr erfahren →";
+        card.appendChild(a);
+      }
+      list.appendChild(card);
+    }
+    const unread = newsItems.filter((n) => !seen.has(n.id)).length;
+    $("#newsBadge").hidden = !unread;
+    $("#newsBadge").textContent = unread;
+  }
+
+  // ------------------------------------------------------------------
+  // Navigation + gesperrte Features auf der Webseite
+  // ------------------------------------------------------------------
+  const LOCK_TEXT = {
+    news: "Im News-Tab der App erfährst du sofort von Updates und neuen Features.",
+    settings: "In der App speicherst du Stream-Voreinstellungen, passt das Design an und mehr.",
+  };
+  function openLock(kind) {
+    $("#lockText").textContent = LOCK_TEXT[kind] || "Lade die kostenlose Desktop-App herunter, um mehr Features freizuschalten.";
+    $("#lockModal").hidden = false;
+  }
+  function setupNav() {
+    document.querySelectorAll(".navbtn").forEach((b) => {
+      b.onclick = () => {
+        const nav = b.dataset.nav;
+        if (nav === "home") return goHome();
+        if (!isDesktop) return openLock(nav);
+        show(nav);
+        if (nav === "news") { renderNews(); markNewsSeen(); loadNews(); }
+      };
+    });
+    $("#lockClose").onclick = () => ($("#lockModal").hidden = true);
+    $("#lockModal").onclick = (e) => { if (e.target === $("#lockModal")) $("#lockModal").hidden = true; };
+    $("#lockDownload").href = cfg.DOWNLOAD_URL || "#";
+    $("#unlockDownload").href = cfg.DOWNLOAD_URL || "#";
+    $("#unlockBox").hidden = isDesktop;
+    document.documentElement.classList.toggle("is-desktop", isDesktop);
+  }
+
   function init() {
     setupDesktopUpdates();
+    setupNav();
+    setupSettings();
     // Desktop vs. Browser
     $("#desktopBadge").hidden = !isDesktop;
     $("#downloadBtn").hidden = isDesktop;
     $("#upsell").hidden = isDesktop;
     $("#downloadBtn").href = cfg.DOWNLOAD_URL || "#";
     $("#upsellLink").href = cfg.DOWNLOAD_URL || "#";
-    if (isDesktop) $("#codecSelect").value = "h264";
     $("#configWarning").hidden = !!sb;
 
     $("#createCode").value = randomCode();
     $("#rerollCode").onclick = () => ($("#createCode").value = randomCode());
-    try { $("#joinName").value = localStorage.getItem("screenmirrow_name") || ""; } catch {}
+    if (!isDesktop) {
+      try { $("#joinName").value = localStorage.getItem("screenmirrow_name") || ""; } catch {}
+    }
+    if (isDesktop) {
+      loadNews();
+      setInterval(loadNews, 30 * 60 * 1000);
+    }
 
     const params = new URLSearchParams(location.search);
     const room = params.get("room");
@@ -852,7 +1102,7 @@
 
     $("#createForm").addEventListener("submit", createRoom);
     $("#joinForm").addEventListener("submit", joinRoom);
-    $("#brandLink").onclick = (e) => { e.preventDefault(); if (!S.role) show("home"); };
+    $("#brandLink").onclick = (e) => { e.preventDefault(); goHome(); };
 
     // Host
     $("#startShare").onclick = startShare;

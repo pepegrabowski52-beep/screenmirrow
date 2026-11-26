@@ -1,7 +1,7 @@
 {
   "name": "screenmirrow",
   "productName": "ScreenMirrow",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "ScreenMirrow Desktop – Bildschirm teilen in hoher Qualität (bis 60 FPS, Systemton)",
   "main": "main.js",
   "author": "ScreenMirrow",

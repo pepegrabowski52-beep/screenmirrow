@@ -1,0 +1,32 @@
+{
+  "items": [
+    {
+      "id": "2026-11-26-v130",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.3.0 – Einstellungen, Designs & News",
+      "text": "Neu in der App:\n• Einstellungen mit Stream-Voreinstellungen (Qualität, Codec, Ton)\n• Raum erstellen → Bildschirm-Auswahl öffnet sich auf Wunsch sofort\n• Einladungslink wird automatisch kopiert\n• Ton, wenn jemand beitritt\n• Farbschemas (Dunkel, OLED, Hell) und 6 Akzentfarben\n• Dieser News-Tab 🎉"
+    },
+    {
+      "id": "2026-11-26-v121",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.2.1 – Stabilere Verbindungen",
+      "text": "Verbindungen über Handynetz und strenge Firewalls laufen jetzt über einen TURN-Server. Außerdem wurden kleine Fehler bei den Qualitätseinstellungen behoben."
+    },
+    {
+      "id": "2026-11-26-v110",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.1.0 – Automatische Updates",
+      "text": "Die App aktualisiert sich ab jetzt selbst: Beim Start wird geprüft, ob es eine neue Version gibt. Falls ja, wird sie heruntergeladen und installiert – die App startet danach neu."
+    },
+    {
+      "id": "2026-11-26-welcome",
+      "date": "2026-11-26",
+      "tag": "Info",
+      "title": "Willkommen bei ScreenMirrow!",
+      "text": "Erstelle einen Raum, teile deinen Bildschirm und schick deinen Freunden Link + Passwort. Zuschauer brauchen nur einen Browser – oder die App."
+    }
+  ]
+}
