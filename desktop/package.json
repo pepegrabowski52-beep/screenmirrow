@@ -1,0 +1,39 @@
+{
+  "name": "screenmirrow",
+  "productName": "ScreenMirrow",
+  "version": "1.0.0",
+  "description": "ScreenMirrow Desktop – Bildschirm teilen in hoher Qualität (bis 60 FPS, Systemton)",
+  "main": "main.js",
+  "author": "ScreenMirrow",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.screenmirrow.desktop",
+    "productName": "ScreenMirrow",
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      { "from": "../web", "to": "web", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "artifactName": "ScreenMirrow-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

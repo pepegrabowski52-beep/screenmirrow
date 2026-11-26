@@ -1,0 +1,91 @@
+// ScreenMirrow Desktop – Electron Hauptprozess
+const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require("electron");
+const path = require("path");
+const fs = require("fs");
+
+// Streaming soll weiterlaufen, auch wenn das Fenster minimiert ist
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+
+// Im Build liegt die Webseite unter ./web, im Entwicklungsmodus unter ../web
+const webDir = fs.existsSync(path.join(__dirname, "web", "index.html"))
+  ? path.join(__dirname, "web")
+  : path.join(__dirname, "..", "web");
+
+let lastSources = new Map();
+let selected = { id: null, audio: false };
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 820,
+    minHeight: 560,
+    backgroundColor: "#0b0b12",
+    title: "ScreenMirrow",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  // Links (z.B. Download, GitHub) im normalen Browser öffnen
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => {
+    if (/^https?:\/\//.test(url)) { e.preventDefault(); shell.openExternal(url); }
+  });
+
+  win.loadFile(path.join(webDir, "index.html"));
+}
+
+app.whenReady().then(() => {
+  // Liste der Bildschirme/Fenster für die eigene Auswahl in der App
+  ipcMain.handle("get-sources", async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ["screen", "window"],
+      thumbnailSize: { width: 400, height: 225 },
+      fetchWindowIcons: false,
+    });
+    lastSources = new Map(sources.map((s) => [s.id, s]));
+    return sources.map((s) => ({
+      id: s.id,
+      name: s.name,
+      kind: s.id.startsWith("screen:") ? "screen" : "window",
+      thumbnail: s.thumbnail.toDataURL(),
+    }));
+  });
+
+  ipcMain.handle("select-source", (_e, id, audio) => {
+    selected = { id, audio: !!audio };
+    return true;
+  });
+
+  // getDisplayMedia() aus der Webseite -> gewählte Quelle + Systemton (Loopback)
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    let source = selected.id && lastSources.get(selected.id);
+    if (!source) {
+      const screens = await desktopCapturer.getSources({ types: ["screen"] });
+      source = screens[0];
+    }
+    const streams = { video: source };
+    if (selected.audio && process.platform === "win32") streams.audio = "loopback";
+    callback(streams);
+  });
+
+  createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

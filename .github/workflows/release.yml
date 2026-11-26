@@ -1,0 +1,42 @@
+# Baut die Windows-App (.exe) und hängt sie an ein GitHub Release.
+# Auslösen: einen Tag pushen, z.B.  git tag v1.0.0 && git push origin v1.0.0
+name: Desktop-App bauen
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Abhängigkeiten installieren
+        working-directory: desktop
+        run: npm install
+
+      - name: App bauen
+        working-directory: desktop
+        run: npx electron-builder --win --publish never
+
+      - name: Build als Artefakt speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenMirrow-Setup
+          path: desktop/dist/ScreenMirrow-Setup.exe
+
+      - name: Release erstellen
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/dist/ScreenMirrow-Setup.exe
+          generate_release_notes: true
