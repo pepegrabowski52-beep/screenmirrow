@@ -19,12 +19,16 @@ window.APP_CONFIG = {
   // STUN reicht meistens. Für Handy-Netz / strenge Firewalls einen TURN-Server
   // eintragen (z.B. kostenlos bei metered.ca -> "Open Relay", siehe README).
   ICE_SERVERS: [
-    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-    { urls: "stun:stun.cloudflare.com:3478" },
-    // {
-    //   urls: ["turn:global.relay.metered.ca:80", "turn:global.relay.metered.ca:443?transport=tcp"],
-    //   username: "DEIN-TURN-USER",
-    //   credential: "DEIN-TURN-PASSWORT",
-    // },
+    { urls: "stun:stun.l.google.com:19302" },
+    // TURN von metered.ca (Free: 500 MB/Monat, stoppt am Limit, keine Kosten)
+    {
+      urls: [
+        "turn:de.relay.metered.ca:80",
+        "turn:de.relay.metered.ca:80?transport=tcp",
+        "turns:de.relay.metered.ca:443?transport=tcp",
+      ],
+      username: "856d6be9f425c59e2f73d941",
+      credential: "wp1P8OObp4t84l/Y",
+    },
   ],
 };
