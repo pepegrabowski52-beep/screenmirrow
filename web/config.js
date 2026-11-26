@@ -18,7 +18,9 @@ window.APP_CONFIG = {
   // Supabase Edge Function, die Cloudflare-TURN-Zugangsdaten ausgibt
   // (supabase/functions/turn-credentials). Klappt sie nicht, werden die
   // ICE_SERVERS unten benutzt.
-  TURN_FUNCTION: "turn-credentials",
+  // Leer = aus (es wird nur der TURN-Server aus ICE_SERVERS benutzt).
+  // Zum Einschalten: "turn-credentials"
+  TURN_FUNCTION: "",
 
   // STUN/TURN-Server für die Verbindung zwischen verschiedenen Netzwerken.
   // STUN reicht meistens. Für Handy-Netz / strenge Firewalls einen TURN-Server
