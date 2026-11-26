@@ -89,6 +89,20 @@ Meistens klappt die direkte Verbindung. Bei manchen Netzen (Handy-Hotspot, Schul
 
 Ob ein Zuschauer direkt oder über TURN verbunden ist, sieht er im 📊-Statistik-Overlay.
 
+### Besser: Cloudflare TURN (1000 GB/Monat gratis)
+
+Die Supabase-Funktion [`supabase/functions/turn-credentials`](supabase/functions/turn-credentials/index.ts) holt kurzlebige Cloudflare-TURN-Zugangsdaten – nur für Leute, die in einem gültigen Raum sind. Der Cloudflare-Token bleibt geheim auf dem Server. Klappt die Funktion nicht, wird automatisch der TURN-Server aus `config.js` benutzt.
+
+1. Cloudflare: **Realtime → TURN Server → Create** → *Turn Token ID* und *API Token* kopieren.
+2. Supabase: **Edge Functions → Secrets** → `CF_TURN_KEY_ID` und `CF_TURN_API_TOKEN` anlegen.
+3. Supabase: **Edge Functions → Deploy a new function → Via Editor** → Name `turn-credentials` → Code aus `index.ts` einfügen → Deploy.
+4. In den Einstellungen der Funktion **„Verify JWT with legacy secret“ / „Enforce JWT Verification“ ausschalten** (der Publishable Key ist kein JWT).
+
+## Automatische Updates der Desktop-App
+
+Die App prüft beim Start GitHub Releases. Gibt es eine neuere Version, wird sie heruntergeladen, die App schließt sich, installiert still und startet neu.
+Neue Version veröffentlichen: `"version"` in `desktop/package.json` erhöhen, committen, pushen, Tag `vX.Y.Z` pushen.
+
 ---
 
 ## So benutzt man es

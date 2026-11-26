@@ -62,6 +62,7 @@ function setupAutoUpdate(win) {
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.disableWebInstaller = true;
 
   autoUpdater.on("update-available", (info) => send({ state: "downloading", version: info.version, percent: 0 }));
   autoUpdater.on("download-progress", (p) => send({ state: "downloading", percent: Math.round(p.percent) }));

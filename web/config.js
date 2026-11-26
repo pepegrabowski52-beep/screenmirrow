@@ -15,6 +15,11 @@ window.APP_CONFIG = {
   // Download-Link der Desktop-App (GitHub Release)
   DOWNLOAD_URL: "https://github.com/pepegrabowski52-beep/screenmirrow/releases/latest/download/ScreenMirrow-Setup.exe",
 
+  // Supabase Edge Function, die Cloudflare-TURN-Zugangsdaten ausgibt
+  // (supabase/functions/turn-credentials). Klappt sie nicht, werden die
+  // ICE_SERVERS unten benutzt.
+  TURN_FUNCTION: "turn-credentials",
+
   // STUN/TURN-Server für die Verbindung zwischen verschiedenen Netzwerken.
   // STUN reicht meistens. Für Handy-Netz / strenge Firewalls einen TURN-Server
   // eintragen (z.B. kostenlos bei metered.ca -> "Open Relay", siehe README).

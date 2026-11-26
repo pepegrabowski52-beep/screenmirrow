@@ -98,6 +98,30 @@
     return data;
   }
 
+  // TURN-Zugangsdaten (Cloudflare) über die Supabase-Funktion holen.
+  // Fallback: ICE_SERVERS aus config.js (z.B. metered.ca).
+  async function loadIceServers() {
+    S.iceServers = null;
+    S.iceAt = Date.now();
+    if (!sb || !cfg.TURN_FUNCTION || !S.channel) return;
+    try {
+      const call = sb.functions.invoke(cfg.TURN_FUNCTION, { body: { channel: S.channel } });
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout")), 5000));
+      const { data, error } = await Promise.race([call, timeout]);
+      if (error) throw error;
+      if (data && Array.isArray(data.iceServers) && data.iceServers.length) {
+        S.iceServers = data.iceServers;
+        console.info("TURN: Cloudflare aktiv");
+      }
+    } catch (e) {
+      console.warn("TURN: Cloudflare nicht verfügbar, nutze config.js", e);
+    }
+  }
+  async function iceServers() {
+    if (Date.now() - (S.iceAt || 0) > 20 * 3600 * 1000) await loadIceServers(); // Zugangsdaten gelten 24h
+    return S.iceServers || cfg.ICE_SERVERS;
+  }
+
   function send(payload) {
     if (!S.rt) return;
     S.rt.send({ type: "broadcast", event: "signal", payload: { from: S.role === "host" ? "host" : S.myId, ...payload } });
@@ -192,6 +216,7 @@
       forgetHostRoom();
       throw new Error("Dieser Raum existiert nicht mehr.");
     }
+    await loadIceServers();
     await connectRealtime(hostOnSignal, () => send({ type: "hello" }));
     $("#hostCode").textContent = S.code;
     $("#hostRoomName").textContent = S.roomName ? "· " + S.roomName : "";
@@ -234,9 +259,11 @@
   }
 
   async function createPeer(viewerId) {
+    const ice = await iceServers();
+    if (!S.stream) return;
     closePeer(viewerId);
     const sid = randomId();
-    const pc = new RTCPeerConnection({ iceServers: cfg.ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: ice });
     const peer = { pc, sid, pendingIce: [], outIce: [], offerSent: false };
     S.peers.set(viewerId, peer);
 
@@ -335,7 +362,14 @@
     return out.join("\r\n");
   }
 
-  async function applyEncoding(pc) {
+  // Nacheinander ausführen – parallele setParameters-Aufrufe stören sich gegenseitig
+  function applyEncoding(pc) {
+    pc._enc = (pc._enc || Promise.resolve()).then(() => applyEncodingNow(pc)).catch(() => {});
+    return pc._enc;
+  }
+
+  async function applyEncodingNow(pc) {
+    if (pc.connectionState === "closed") return;
     const p = preset();
     const track = S.stream && S.stream.getVideoTracks()[0];
     const h = (track && track.getSettings().height) || 1080;
@@ -582,6 +616,7 @@
       $("#viewCode").textContent = S.code + (S.roomName ? " · " + S.roomName : "");
       setWaiting("Verbinde mit dem Host…");
       show("viewer");
+      await loadIceServers();
       await connectRealtime(viewerOnSignal, () => {
         if (!S.pc || ["failed", "closed"].includes(S.pc.connectionState)) sendJoin();
       });
@@ -630,7 +665,8 @@
     closeViewerPc();
     S.sid = m.sid;
     S.pendingIce = [];
-    const pc = new RTCPeerConnection({ iceServers: cfg.ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: await iceServers() });
+    if (S.sid !== m.sid) { pc.close(); return; } // inzwischen kam ein neueres Angebot
     S.pc = pc;
     const outIce = [];
     let answerSent = false;
