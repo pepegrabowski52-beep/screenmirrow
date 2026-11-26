@@ -18,6 +18,9 @@ window.APP_CONFIG = {
   // Supabase Edge Function, die Cloudflare-TURN-Zugangsdaten ausgibt
   // (supabase/functions/turn-credentials). Klappt sie nicht, werden die
   // ICE_SERVERS unten benutzt.
+  // Freies TURN-Kontingent pro Monat (für die Verbrauchsanzeige in der App)
+  TURN_LIMIT_MB: 500,
+
   // Leer = aus (es wird nur der TURN-Server aus ICE_SERVERS benutzt).
   // Zum Einschalten: "turn-credentials"
   TURN_FUNCTION: "",

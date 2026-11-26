@@ -187,6 +187,16 @@
         </div>
 
         <div class="panel">
+          <h3>📡 TURN-Verbrauch</h3>
+          <div class="turn-meter">
+            <div class="turn-head"><span>Diesen Monat (von diesem PC)</span><b class="turn-text">0 / 500 MB</b></div>
+            <div class="progress"><div class="progress-bar turn-bar"></div></div>
+          </div>
+          <p class="muted small">Der TURN-Umweg wird nur benutzt, wenn keine direkte Verbindung klappt (z.B. Handynetz). Kostenlos sind 500 MB pro Monat – danach kommen solche Zuschauer erst im nächsten Monat wieder rein. Es kostet nie etwas. Gezählt wird nur, was du von diesem PC aus hostest; der Zähler ist eine Schätzung und setzt sich jeden Monat zurück.</p>
+          <button class="btn btn-ghost" id="resetTurn">Zähler zurücksetzen</button>
+        </div>
+
+        <div class="panel">
           <h3>ℹ️ Über</h3>
           <p class="muted">ScreenMirrow Desktop <b id="aboutVersion">–</b><br />Updates werden beim Start automatisch installiert.</p>
           <button class="btn btn-ghost" id="resetSettings">Auf Standard zurücksetzen</button>
@@ -217,6 +227,7 @@
               <button class="btn btn-primary btn-large" id="startShare">Bildschirm teilen</button>
             </div>
             <div class="live-pill" id="livePill" hidden>● LIVE</div>
+            <div class="reactions" id="hostReactions"></div>
           </div>
           <div class="stage-bar">
             <button class="btn" id="switchShare" disabled>🔄 Anderen Bildschirm</button>
@@ -256,6 +267,22 @@
           <h3>Zuschauer <span class="count" id="viewerCount">0</span></h3>
           <ul class="viewer-list" id="viewerList"><li class="muted">Noch niemand da…</li></ul>
           <p class="muted small">Tipp: Dein Upload wird pro Zuschauer gebraucht. Bei vielen Zuschauern „Medium“ oder „Ultra Low“ wählen.</p>
+
+          <div class="turn-meter">
+            <div class="turn-head"><span>📡 TURN-Umweg diesen Monat</span><b class="turn-text">0 / 500 MB</b></div>
+            <div class="progress"><div class="progress-bar turn-bar"></div></div>
+            <p class="muted small">Zählt nur Verbindungen über den Umweg (z.B. Handynetz). Geschätzt, von diesem PC.</p>
+          </div>
+
+          <h3>💬 Chat</h3>
+          <div class="chat">
+            <div class="chat-log" id="hostChatLog"></div>
+            <div class="react-bar" data-react-bar></div>
+            <form class="chat-form" id="hostChatForm" autocomplete="off">
+              <input id="hostChatInput" maxlength="300" placeholder="Nachricht an alle…" />
+              <button class="btn btn-primary btn-small" type="submit">Senden</button>
+            </form>
+          </div>
         </aside>
       </div>
     </section>
@@ -279,7 +306,22 @@
           <p id="viewerWaitingText">Warte auf den Host…</p>
         </div>
         <div class="delay-badge" id="delayBadge" hidden title="Geschätzte Verzögerung vom Host bis zu dir">⏱ – ms</div>
+        <div class="reactions" id="viewerReactions"></div>
+        <div class="chat-bubbles" id="chatBubbles"></div>
+        <div class="quick-react react-bar" data-react-bar></div>
+        <aside class="chat-drawer" id="chatDrawer" hidden>
+          <div class="chat-drawer-head">
+            <b>💬 Chat</b>
+            <button class="btn btn-ghost btn-small" id="chatClose" title="Chat schließen">✕</button>
+          </div>
+          <div class="chat-log" id="viewerChatLog"></div>
+          <form class="chat-form" id="viewerChatForm" autocomplete="off">
+            <input id="viewerChatInput" maxlength="300" placeholder="Nachricht…" />
+            <button class="btn btn-primary btn-small" type="submit">Senden</button>
+          </form>
+        </aside>
         <div class="overlay-controls">
+          <button class="btn btn-small" id="chatBtn">💬 Chat <span class="navbadge" id="chatBadge" hidden></span></button>
           <button class="btn btn-small" id="delayModeBtn" title="Delay-Modus umschalten">⚡ Niedrig</button>
           <button class="btn btn-small" id="unmuteBtn">🔇 Ton an</button>
           <button class="btn btn-small" id="statsBtn">📊</button>

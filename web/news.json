@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-26-v160",
+      "date": "2026-11-26",
+      "tag": "Update",
+      "title": "v1.6.0 – Chat, Reaktionen & TURN-Zähler 💬",
+      "text": "💬 Chat: Host und Zuschauer (mit der App) können im Raum schreiben. Neue Zuschauer sehen die letzten Nachrichten. Ist der Chat zu, ploppen neue Nachrichten kurz über dem Stream auf.\n\n🔥 Reaktionen: Unten links beim Zuschauen 🔥😂👍❤️😮👏💀🎉 antippen – sie fliegen beim Host und allen anderen über das Bild.\n\n📡 TURN-Zähler: Als Host siehst du, wie viel von den 500 MB Umweg-Kontingent diesen Monat schon verbraucht ist (auch unter Einstellungen). Bei 80 % und 100 % gibt’s eine Warnung. In der Zuschauerliste steht „TURN“, wenn jemand über den Umweg verbunden ist."
+    },
+    {
       "id": "2026-11-26-v150",
       "date": "2026-11-26",
       "tag": "Update",

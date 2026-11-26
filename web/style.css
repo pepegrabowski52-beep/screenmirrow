@@ -267,6 +267,57 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px c
 .state.delay-ok { background: rgba(250, 204, 21, .15); color: #ca8a04; }
 .state.delay-bad { background: rgba(239, 68, 102, .15); color: #ff8aa2; }
 
+/* ---------- TURN-Verbrauch ---------- */
+.turn-meter { margin: 14px 0 6px; }
+.turn-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.turn-head span { color: var(--muted); }
+.turn-meter .progress { margin: 8px 0 6px; }
+.turn-meter.warn .progress-bar { background: linear-gradient(90deg, #f59e0b, #facc15); }
+.turn-meter.full .progress-bar { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+/* ---------- Chat ---------- */
+.chat-log { display: flex; flex-direction: column; gap: 6px; max-height: 260px; min-height: 60px; overflow-y: auto; padding: 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.chat-log .chat-empty { color: var(--muted); font-size: 13px; margin: auto; text-align: center; }
+.msg { line-height: 1.4; word-wrap: break-word; overflow-wrap: anywhere; }
+.msg-name { font-weight: 700; margin-right: 6px; color: var(--accent2); }
+.msg.host .msg-name { color: var(--accent); }
+.msg.me .msg-name { color: var(--ok); }
+.msg-system { color: var(--muted); font-size: 12px; font-style: italic; }
+.chat-form { display: flex; gap: 6px; margin-top: 8px; }
+.chat-form input { padding: 8px 10px; font-size: 14px; }
+.react-bar { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.react-bar button { appearance: none; border: 1px solid var(--line); background: var(--card2); border-radius: 99px; font-size: 18px; width: 36px; height: 36px; cursor: pointer; transition: transform .1s; }
+.react-bar button:hover { transform: scale(1.15); }
+
+.reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.reaction { position: absolute; bottom: 40px; font-size: 34px; animation: floatUp 2.6s ease-out forwards; text-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.reaction small { display: block; font-size: 11px; text-align: center; color: #fff; background: rgba(0, 0, 0, .55); border-radius: 6px; padding: 1px 5px; margin-top: 2px; }
+@keyframes floatUp {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  15% { transform: translateY(-20px) scale(1.1); opacity: 1; }
+  100% { transform: translateY(-260px) scale(1); opacity: 0; }
+}
+
+.quick-react { position: absolute; left: 12px; bottom: 12px; margin: 0; opacity: 0; transition: opacity .2s; z-index: 4; }
+.quick-react button { background: rgba(10, 10, 20, .7); border-color: rgba(255, 255, 255, .15); backdrop-filter: blur(6px); }
+.viewer-stage:hover .quick-react, .quick-react.show { opacity: 1; }
+.chat-bubbles { position: absolute; left: 12px; bottom: 60px; display: flex; flex-direction: column; gap: 6px; max-width: min(420px, 70%); pointer-events: none; z-index: 4; }
+.chat-bubble { background: rgba(10, 10, 20, .78); color: #fff; backdrop-filter: blur(6px); padding: 7px 11px; border-radius: 12px; font-size: 14px; animation: bubbleIn .2s ease-out; transition: opacity .5s; }
+.chat-bubble b { color: #a5b4fc; margin-right: 6px; }
+@keyframes bubbleIn { from { transform: translateY(8px); opacity: 0; } }
+
+.chat-drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 85%); z-index: 5;
+  background: rgba(12, 12, 22, .92); backdrop-filter: blur(10px); border-left: 1px solid rgba(255, 255, 255, .1);
+  display: flex; flex-direction: column; padding: 12px; color: #ececf4;
+}
+.chat-drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.chat-drawer .chat-log { flex: 1; max-height: none; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
+.chat-drawer input { background: rgba(255, 255, 255, .06); color: #fff; border-color: rgba(255, 255, 255, .15); }
+.viewer-stage.chat-open .overlay-controls, .viewer-stage.chat-open .delay-badge { right: calc(min(320px, 85%) + 12px); }
+.viewer-stage.chat-open .chat-bubbles { display: none; }
+#chatBtn { position: relative; }
+
 /* ---------- Update ---------- */
 .update-modal { z-index: 200; backdrop-filter: blur(6px); }
 .update-box { width: min(420px, 100%); align-items: center; text-align: center; gap: 4px; }

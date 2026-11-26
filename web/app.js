@@ -355,6 +355,7 @@
         S.viewers.set(id, (m.name || "Zuschauer").slice(0, 30));
         renderViewers();
         if (isNew) onViewerJoined(S.viewers.get(id));
+        if (S.chatLog.length) send({ type: "chat-history", to: id, items: S.chatLog.slice(-30) });
         if (S.stream) await createPeer(id);
         else send({ type: "waiting", to: id });
         break;
@@ -376,6 +377,12 @@
       }
       case "leave":
         removeViewer(id);
+        break;
+      case "chat":
+        if (S.viewers.has(id)) onChat(m);
+        break;
+      case "react":
+        if (S.viewers.has(id)) onReact(m);
         break;
       case "stats":
         if (!S.viewers.has(id)) return;
@@ -722,11 +729,21 @@
       if (peer.pc.connectionState !== "connected") continue;
       try {
         const stats = await peer.pc.getStats();
+        let pair = null;
         stats.forEach((r) => {
-          if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded" && r.currentRoundTripTime != null) {
-            peer.rtt = Math.round(r.currentRoundTripTime * 1000);
-          }
+          if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r;
         });
+        if (!pair) continue;
+        if (pair.currentRoundTripTime != null) peer.rtt = Math.round(pair.currentRoundTripTime * 1000);
+        // TURN-Verbrauch: läuft die Verbindung über einen Relay, zählt jedes Byte (pro Relay-Seite)
+        const local = stats.get(pair.localCandidateId);
+        const remote = stats.get(pair.remoteCandidateId);
+        const relays = (local && local.candidateType === "relay" ? 1 : 0) + (remote && remote.candidateType === "relay" ? 1 : 0);
+        peer.relay = relays > 0;
+        const total = (pair.bytesSent || 0) + (pair.bytesReceived || 0);
+        const prev = peer.pairBytes && peer.pairBytes.id === pair.id ? peer.pairBytes.total : 0;
+        if (relays && total > prev) addTurnBytes((total - prev) * relays);
+        peer.pairBytes = { id: pair.id, total };
       } catch {}
     }
     if (S.peers.size) renderViewers();
@@ -758,6 +775,7 @@
           label = `⏱ ~${est} ms · Ping ${peer.rtt}`;
           cls = "state delay-" + delayClass(est);
         }
+        if (peer.relay) label += " · TURN";
       }
       const li = document.createElement("li");
       const n = document.createElement("span");
@@ -968,6 +986,15 @@
         toast("Der Host hat den Raum geschlossen.");
         await leaveAll();
         break;
+      case "chat":
+        onChat(m);
+        break;
+      case "react":
+        onReact(m);
+        break;
+      case "chat-history":
+        onChatHistory(m);
+        break;
     }
   }
 
@@ -1147,6 +1174,8 @@
     clearInterval(S.keepAlive);
     clearInterval(S.hostStatsTimer);
     S.viewerStats.clear();
+    toggleChat(false);
+    resetChat();
     closeViewerPc();
     for (const id of [...S.peers.keys()]) closePeer(id);
     if (S.stream) S.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
@@ -1372,6 +1401,216 @@
   // ------------------------------------------------------------------
   // Navigation + gesperrte Features auf der Webseite
   // ------------------------------------------------------------------
+  // ==================================================================
+  //  CHAT + REAKTIONEN (über den Supabase-Kanal, nur App)
+  // ==================================================================
+  const REACTIONS = ["🔥", "😂", "👍", "❤️", "😮", "👏", "💀", "🎉"];
+  let lastChatAt = 0;
+  let lastReactAt = 0;
+
+  const myChatName = () => (S.role === "host" ? settings.name || "Host" : S.name || "Zuschauer").slice(0, 30);
+  const chatLogEl = () => (S.role === "host" ? $("#hostChatLog") : $("#viewerChatLog"));
+  const cleanText = (t, max) => (typeof t === "string" ? t.trim().slice(0, max) : "");
+
+  function addChatMessage({ name, text, host, me, system, quiet }) {
+    const log = chatLogEl();
+    if (!log) return;
+    const empty = log.querySelector(".chat-empty");
+    if (empty) empty.remove();
+    const div = document.createElement("div");
+    if (system) {
+      div.className = "msg msg-system";
+      div.textContent = text;
+    } else {
+      div.className = "msg" + (host ? " host" : "") + (me ? " me" : "");
+      const b = document.createElement("b");
+      b.className = "msg-name";
+      b.textContent = (host ? "👑 " : "") + name;
+      const s = document.createElement("span");
+      s.textContent = text;
+      div.append(b, s);
+    }
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.appendChild(div);
+    while (log.children.length > 200) log.firstChild.remove();
+    if (atBottom || me) log.scrollTop = log.scrollHeight;
+    if (S.role === "viewer" && !system && !me && !quiet && $("#chatDrawer").hidden) {
+      showChatBubble(name, text, host);
+      S.chatUnread = (S.chatUnread || 0) + 1;
+      $("#chatBadge").textContent = S.chatUnread;
+      $("#chatBadge").hidden = false;
+    }
+  }
+
+  function showChatBubble(name, text, host) {
+    const box = $("#chatBubbles");
+    const el = document.createElement("div");
+    el.className = "chat-bubble";
+    const b = document.createElement("b");
+    b.textContent = (host ? "👑 " : "") + name;
+    el.append(b, document.createTextNode(text));
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => { el.style.opacity = "0"; }, 6000);
+    setTimeout(() => el.remove(), 6600);
+  }
+
+  function resetChat() {
+    for (const id of ["#hostChatLog", "#viewerChatLog"]) {
+      $(id).innerHTML = '<p class="chat-empty">Noch keine Nachrichten. Sag Hallo! 👋</p>';
+    }
+    S.chatLog = [];
+    S.chatUnread = 0;
+    $("#chatBadge").hidden = true;
+    $("#chatBubbles").textContent = "";
+  }
+
+  function pushChatLog(msg) {
+    S.chatLog.push({ name: msg.name, text: msg.text, host: !!msg.host });
+    if (S.chatLog.length > 50) S.chatLog.shift();
+  }
+
+  function sendChat(raw) {
+    const text = cleanText(raw, 300);
+    if (!text || !S.rt) return false;
+    if (Date.now() - lastChatAt < 700) { toast("Nicht so schnell 😅"); return false; }
+    lastChatAt = Date.now();
+    const msg = { name: myChatName(), text, host: S.role === "host" };
+    send({ type: "chat", name: msg.name, text });
+    addChatMessage({ ...msg, me: true });
+    if (S.role === "host") pushChatLog(msg);
+    return true;
+  }
+
+  function onChat(m) {
+    const text = cleanText(m.text, 300);
+    if (!text) return;
+    const host = m.from === "host";
+    const name = host
+      ? cleanText(m.name, 30) || "Host"
+      : (S.role === "host" && S.viewers.get(m.from)) || cleanText(m.name, 30) || "Zuschauer";
+    addChatMessage({ name, text, host });
+    if (S.role === "host") pushChatLog({ name, text, host });
+  }
+
+  function onChatHistory(m) {
+    if (!Array.isArray(m.items) || !$("#viewerChatLog").querySelector(".chat-empty")) return;
+    for (const it of m.items.slice(-30)) {
+      const text = cleanText(it && it.text, 300);
+      if (text) addChatMessage({ name: cleanText(it.name, 30) || "?", text, host: !!it.host, quiet: true });
+    }
+    addChatMessage({ system: true, text: "– Ältere Nachrichten –" });
+  }
+
+  function sendReaction(emoji) {
+    if (!REACTIONS.includes(emoji) || !S.rt) return;
+    if (Date.now() - lastReactAt < 250) return;
+    lastReactAt = Date.now();
+    send({ type: "react", emoji, name: myChatName() });
+    showReaction(emoji, "Du");
+  }
+
+  function onReact(m) {
+    if (!REACTIONS.includes(m.emoji)) return;
+    const name = m.from === "host" ? "Host" : (S.role === "host" && S.viewers.get(m.from)) || cleanText(m.name, 20);
+    showReaction(m.emoji, name);
+  }
+
+  function showReaction(emoji, name) {
+    const box = S.role === "host" ? $("#hostReactions") : $("#viewerReactions");
+    if (!box || box.children.length > 25) return;
+    const el = document.createElement("div");
+    el.className = "reaction";
+    el.style.left = 6 + Math.random() * 60 + "%";
+    el.textContent = emoji;
+    if (name) {
+      const s = document.createElement("small");
+      s.textContent = name;
+      el.appendChild(s);
+    }
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 2700);
+  }
+
+  function toggleChat(open) {
+    const d = $("#chatDrawer");
+    const show = typeof open === "boolean" ? open : d.hidden;
+    d.hidden = !show;
+    $("#viewerStage").classList.toggle("chat-open", show);
+    if (show) {
+      S.chatUnread = 0;
+      $("#chatBadge").hidden = true;
+      $("#chatBubbles").textContent = "";
+      const log = $("#viewerChatLog");
+      log.scrollTop = log.scrollHeight;
+      setTimeout(() => $("#viewerChatInput").focus(), 50);
+    }
+  }
+
+  function setupChat() {
+    document.querySelectorAll("[data-react-bar]").forEach((bar) => {
+      for (const e of REACTIONS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = e;
+        b.title = "Reaktion senden";
+        b.onclick = () => sendReaction(e);
+        bar.appendChild(b);
+      }
+    });
+    $("#hostChatForm").onsubmit = (e) => { e.preventDefault(); if (sendChat($("#hostChatInput").value)) $("#hostChatInput").value = ""; };
+    $("#viewerChatForm").onsubmit = (e) => { e.preventDefault(); if (sendChat($("#viewerChatInput").value)) $("#viewerChatInput").value = ""; };
+    $("#chatBtn").onclick = () => toggleChat();
+    $("#chatClose").onclick = () => toggleChat(false);
+    $("#chatDrawer").addEventListener("keydown", (e) => { if (e.key === "Escape") toggleChat(false); });
+    resetChat();
+  }
+
+  // ==================================================================
+  //  TURN-VERBRAUCH (geschätzt, pro Monat, von diesem PC gehostet)
+  // ==================================================================
+  const TURN_KEY = "screenmirrow_turn";
+  const TURN_LIMIT = (cfg.TURN_LIMIT_MB || 500) * 1e6;
+  const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  const freshTurn = () => ({ month: monthKey(), bytes: 0, warned: 0 });
+
+  function loadTurn() {
+    let t = null;
+    try { t = JSON.parse(localStorage.getItem(TURN_KEY) || "null"); } catch {}
+    return t && t.month === monthKey() ? t : freshTurn();
+  }
+  let turnUsage = loadTurn();
+  function saveTurn() {
+    try { localStorage.setItem(TURN_KEY, JSON.stringify(turnUsage)); } catch {}
+  }
+
+  function addTurnBytes(n) {
+    if (turnUsage.month !== monthKey()) turnUsage = freshTurn();
+    turnUsage.bytes += n;
+    const pct = turnUsage.bytes / TURN_LIMIT;
+    if (pct >= 1 && turnUsage.warned < 2) {
+      turnUsage.warned = 2;
+      toast("📡 TURN-Kontingent wahrscheinlich aufgebraucht – Zuschauer im Handynetz kommen evtl. erst nächsten Monat wieder rein.", true);
+    } else if (pct >= 0.8 && turnUsage.warned < 1) {
+      turnUsage.warned = 1;
+      toast("📡 80 % vom TURN-Kontingent verbraucht. Tipp: „Medium“ oder „Ultra Low“ spart Daten.", true);
+    }
+    saveTurn();
+    renderTurnMeter();
+  }
+
+  function renderTurnMeter() {
+    const mb = turnUsage.bytes / 1e6;
+    const limitMb = Math.round(TURN_LIMIT / 1e6);
+    const pct = Math.min(100, (turnUsage.bytes / TURN_LIMIT) * 100);
+    document.querySelectorAll(".turn-meter").forEach((m) => {
+      m.querySelector(".turn-text").textContent = `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} / ${limitMb} MB`;
+      m.querySelector(".turn-bar").style.width = pct + "%";
+      m.classList.toggle("warn", pct >= 80 && pct < 100);
+      m.classList.toggle("full", pct >= 100);
+    });
+  }
+
   const LOCK_TEXT = {
     news: "Im News-Tab der App erfährst du sofort von Updates und neuen Features.",
     settings: "In der App speicherst du Stream-Voreinstellungen, passt das Design an und mehr.",
@@ -1403,6 +1642,14 @@
     setupNav();
     fillQualitySelects();
     setupSettings();
+    setupChat();
+    renderTurnMeter();
+    $("#resetTurn").onclick = () => {
+      if (!confirm("TURN-Zähler für diesen Monat auf 0 setzen?")) return;
+      turnUsage = freshTurn();
+      saveTurn();
+      renderTurnMeter();
+    };
     // Desktop vs. Browser
     $("#desktopBadge").hidden = !isDesktop;
     $("#downloadBtn").hidden = isDesktop;
@@ -1474,7 +1721,11 @@
     };
     $("#fullscreenBtn").onclick = fullscreen;
     video.ondblclick = fullscreen;
-    $("#viewerStage").addEventListener("touchstart", () => $(".overlay-controls").classList.toggle("show"), { passive: true });
+    $("#viewerStage").addEventListener("touchstart", (e) => {
+      if (e.target.closest(".chat-drawer, .overlay-controls, .quick-react")) return;
+      $(".overlay-controls").classList.toggle("show");
+      $(".quick-react").classList.toggle("show");
+    }, { passive: true });
 
     window.addEventListener("beforeunload", () => {
       if (S.role === "viewer") send({ type: "leave" });
