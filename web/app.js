@@ -204,8 +204,14 @@
 
   function onPresence(state) {
     if (S.role !== "viewer") return;
+    const wasOnline = S.hostOnline;
     S.hostOnline = !!state.host;
     clearTimeout(S.offlineTimer);
+    if (S.hostOnline && !wasOnline && !viewerPcBusy()) {
+      // Host ist (wieder) da, wir haben aber keine Verbindung -> neu anfragen
+      setWaiting("Verbinde mit dem Host…");
+      sendJoin();
+    }
     if (!S.hostOnline) {
       // Presence kommt beim Beitreten verzögert an -> kurz abwarten, bevor "offline" angezeigt wird
       S.offlineTimer = setTimeout(() => {
@@ -650,6 +656,8 @@
   // ==================================================================
   //  VIEWER
   // ==================================================================
+  const VIEWER_KEY = "screenmirrow_viewer";
+
   async function joinRoom(e) {
     e.preventDefault();
     const code = $("#joinCode").value.trim().toUpperCase();
@@ -658,18 +666,9 @@
     btn.disabled = true;
     try {
       const data = await rpc("join_room", { p_code: code, p_password: pass });
-      S.role = "viewer";
-      S.code = data.code; S.channel = data.channel; S.roomName = data.name;
-      S.name = $("#joinName").value.trim() || "Zuschauer";
-      S.failCount = 0;
-      try { localStorage.setItem("screenmirrow_name", S.name); } catch {}
-      $("#viewCode").textContent = S.code + (S.roomName ? " · " + S.roomName : "");
-      setWaiting("Verbinde mit dem Host…");
-      show("viewer");
-      await loadIceServers();
-      await connectRealtime(viewerOnSignal, () => {
-        if (!S.pc || ["failed", "closed"].includes(S.pc.connectionState)) sendJoin();
-      });
+      const name = $("#joinName").value.trim() || "Zuschauer";
+      try { localStorage.setItem("screenmirrow_name", name); } catch {}
+      await enterViewer({ code: data.code, channel: data.channel, roomName: data.name, name });
     } catch (err) {
       toast(errMsg(err), true);
       await leaveAll(true);
@@ -678,9 +677,87 @@
     }
   }
 
+  async function enterViewer(v) {
+    S.role = "viewer";
+    S.code = v.code; S.channel = v.channel; S.roomName = v.roomName; S.name = v.name;
+    S.failCount = 0;
+    S.hostOnline = false;
+    // Falls der Browser die Seite neu lädt (z.B. Handy hat Tab verworfen) -> automatisch wieder rein
+    try { sessionStorage.setItem(VIEWER_KEY, JSON.stringify(v)); } catch {}
+    $("#viewCode").textContent = S.code + (S.roomName ? " · " + S.roomName : "");
+    setWaiting("Verbinde mit dem Host…");
+    show("viewer");
+    await loadIceServers();
+    await connectRealtime(viewerOnSignal, onViewerSubscribed);
+  }
+
+  function onViewerSubscribed() {
+    if (!viewerPcBusy()) sendJoin();
+  }
+
+  // Hat der Zuschauer gerade eine (entstehende) Verbindung?
+  function viewerPcBusy() {
+    return !!S.pc && ["new", "connecting", "connected"].includes(S.pc.connectionState);
+  }
+
   function sendJoin() {
     send({ type: "join", name: S.name });
   }
+
+  // ------------------------------------------------------------------
+  // Handy: Chrome friert Tabs im Hintergrund ein -> beim Zurückkommen
+  // (oder nach Netzwechsel WLAN <-> Mobil) alles frisch neu verbinden.
+  // ------------------------------------------------------------------
+  let hiddenAt = 0;
+  let resyncing = false;
+  let wakeLock = null;
+
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise((r) => setTimeout(r, ms))]);
+  }
+
+  async function viewerResync(message) {
+    if (resyncing || S.role !== "viewer") return;
+    resyncing = true;
+    try {
+      closeViewerPc();
+      S.failCount = 0;
+      S.hostOnline = false;
+      setWaiting(message);
+      await withTimeout(disconnectRealtime(), 2000);
+      if (S.role !== "viewer") return;
+      await connectRealtime(viewerOnSignal, onViewerSubscribed);
+    } catch (e) {
+      console.warn("Neu verbinden fehlgeschlagen", e);
+      setWaiting("Verbindung verloren – neuer Versuch in 3 Sekunden…");
+      setTimeout(() => viewerResync("Verbinde neu…"), 3000);
+    } finally {
+      resyncing = false;
+    }
+  }
+
+  async function requestWakeLock() {
+    // Bildschirm beim Zuschauen nicht ausgehen lassen
+    if (S.role !== "viewer" || document.hidden || !("wakeLock" in navigator)) return;
+    try {
+      if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request("screen");
+    } catch {}
+  }
+  function releaseWakeLock() {
+    try { if (wakeLock) wakeLock.release(); } catch {}
+    wakeLock = null;
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (S.role !== "viewer") return;
+    requestWakeLock();
+    if (hiddenAt && Date.now() - hiddenAt > 8000) viewerResync("Willkommen zurück – verbinde neu…");
+    else if (!viewerPcBusy()) sendJoin();
+  });
+  window.addEventListener("online", () => {
+    if (S.role === "viewer") viewerResync("Netzwerk gewechselt – verbinde neu…");
+  });
 
   async function viewerOnSignal(m) {
     if (m.to && m.to !== S.myId) return;
@@ -712,6 +789,7 @@
   }
 
   async function handleOffer(m) {
+    if (S.pc && S.sid === m.sid) return; // dasselbe Angebot doppelt (z.B. beim Neuverbinden)
     closeViewerPc();
     S.sid = m.sid;
     S.pendingIce = [];
@@ -743,6 +821,7 @@
         S.failCount = 0;
         $("#viewerWaiting").hidden = true;
         startStats();
+        requestWakeLock();
       } else if (st === "failed") {
         closeViewerPc();
         S.failCount++;
@@ -824,6 +903,8 @@
   // ==================================================================
   async function leaveAll(silent = false) {
     if (S.role === "viewer" && !silent) send({ type: "leave" });
+    try { sessionStorage.removeItem(VIEWER_KEY); } catch {}
+    releaseWakeLock();
     clearInterval(S.keepAlive);
     closeViewerPc();
     for (const id of [...S.peers.keys()]) closePeer(id);
@@ -1098,6 +1179,13 @@
     if (room) {
       $("#joinCode").value = room.toUpperCase();
       setTimeout(() => $("#joinPass").focus(), 50);
+    }
+
+    // Seite wurde neu geladen, während man Zuschauer war -> automatisch wieder beitreten
+    let savedViewer = null;
+    try { savedViewer = JSON.parse(sessionStorage.getItem(VIEWER_KEY) || "null"); } catch {}
+    if (savedViewer && savedViewer.channel && sb) {
+      enterViewer(savedViewer).catch(async (e) => { toast(errMsg(e), true); await leaveAll(true); });
     }
 
     $("#createForm").addEventListener("submit", createRoom);

@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-26-v131",
+      "date": "2026-11-26",
+      "tag": "Fix",
+      "title": "v1.3.1 – Stream läuft nach Pause am Handy weiter",
+      "text": "Wenn man am Handy kurz aus Chrome rausgeht und später zurückkommt, verbindet sich der Stream jetzt automatisch neu, statt „Host offline“ anzuzeigen. Auch nach einem Wechsel zwischen WLAN und Mobilfunk oder wenn die Seite neu lädt, ist man sofort wieder drin. Außerdem bleibt der Handy-Bildschirm beim Zuschauen an."
+    },
+    {
       "id": "2026-11-26-v130",
       "date": "2026-11-26",
       "tag": "Update",
