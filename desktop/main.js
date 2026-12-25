@@ -1,6 +1,7 @@
 // ScreenMirrow Desktop – Electron Hauptprozess
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { setupRemoteControl } = require("./remote-control");
 const path = require("path");
 const fs = require("fs");
 
@@ -16,6 +17,8 @@ const webDir = fs.existsSync(path.join(__dirname, "web", "index.html"))
 
 let lastSources = new Map();
 let selected = { id: null, audio: false };
+let mainWin = null;
+let remoteControl = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -34,6 +37,12 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+
+  mainWin = win;
+  // Fenster zu, neu geladen oder abgestürzt -> Fernsteuerung sofort beenden
+  win.on("closed", () => { if (mainWin === win) { mainWin = null; remoteControl.stop(); } });
+  win.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) remoteControl.stop(); });
+  win.webContents.on("render-process-gone", () => remoteControl.stop());
 
   // Links (z.B. Download, GitHub) im normalen Browser öffnen
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -111,6 +120,8 @@ app.whenReady().then(() => {
     if (selected.audio && process.platform === "win32") streams.audio = "loopback";
     callback(streams);
   });
+
+  remoteControl = setupRemoteControl({ getMainWindow: () => mainWin, getSource: (id) => lastSources.get(id) });
 
   createWindow();
   app.on("activate", () => {

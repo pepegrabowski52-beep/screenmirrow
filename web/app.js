@@ -81,7 +81,7 @@
   // ------------------------------------------------------------------
   const DEFAULTS = {
     quality: "high", customRes: "1440", customFps: "90", codec: isDesktop ? "h264" : "auto", audio: true,
-    delayMode: "low", showDelay: true,
+    delayMode: "low", showDelay: true, allowControl: true,
     autoShare: false, autoCopy: true, joinSound: true,
     name: "", roomName: "",
     theme: "dark", accent: "violet", glow: true, compact: false,
@@ -157,6 +157,7 @@
     toastTimer = setTimeout(() => (t.hidden = true), error ? 6000 : 3000);
   }
   function show(view) {
+    if (view !== "viewer") releaseControl(); // sonst landen Tasteneingaben weiter beim Host
     for (const v of ["home", "host", "viewer", "news", "settings"]) $("#view-" + v).hidden = v !== view;
     const nav = view === "news" || view === "settings" ? view : "home";
     document.querySelectorAll(".navbtn").forEach((b) => b.classList.toggle("active", b.dataset.nav === nav));
@@ -403,6 +404,7 @@
 
     for (const t of S.stream.getTracks()) pc.addTrack(t, S.stream);
     setCodecPreferences(pc);
+    setupHostControlChannel(viewerId, peer);
 
     pc.onicecandidate = (e) => {
       if (!e.candidate) return;
@@ -440,6 +442,7 @@
   function closePeer(viewerId) {
     const peer = S.peers.get(viewerId);
     if (!peer) return;
+    if (S.control && S.control.peer === peer) endControl("Verbindung getrennt");
     S.peers.delete(viewerId);
     peer.pc.onconnectionstatechange = null;
     peer.pc.onicecandidate = null;
@@ -533,6 +536,7 @@
       if (!sourceId) return null;
       await desktop.selectSource(sourceId, audio);
     }
+    lastPickedSource = sourceId;
 
     const constraints = {
       video: { frameRate: { ideal: p.fps, max: p.fps }, width: { max: 7680 }, height: { max: 4320 } },
@@ -569,7 +573,9 @@
     vt.onended = () => { if (S.stream === stream) stopShare(); };
 
     const old = S.stream;
+    endControl("Der Host teilt jetzt etwas anderes"); // Erlaubnis gilt nur für den bisherigen Bildschirm
     S.stream = stream;
+    S.sourceId = lastPickedSource;
     $("#hostPreview").srcObject = stream;
 
     if (old) {
@@ -591,6 +597,7 @@
     } else {
       send({ type: "host-ready" });
     }
+    sendControlCaps();
     updateHostUI();
   }
 
@@ -776,6 +783,7 @@
           cls = "state delay-" + delayClass(est);
         }
         if (peer.relay) label += " · TURN";
+        if (S.control && S.control.peer === peer && S.control.active) { label = "🖱️ steuert"; cls = "state failed"; }
       }
       const li = document.createElement("li");
       const n = document.createElement("span");
@@ -804,7 +812,7 @@
     const text = base ? `${base}${base.includes("?") ? "&" : "?"}room=${S.code}` : `Raumcode: ${S.code}`;
     navigator.clipboard.writeText(text).then(
       () => toast(base ? "Link kopiert! Passwort separat schicken 😉" : "Raumcode kopiert!"),
-      () => prompt("Kopiere diesen Link:", text)
+      () => (isDesktop ? toast("Kopieren hat nicht geklappt. Dein Link: " + text, true) : prompt("Kopiere diesen Link:", text))
     );
   }
 
@@ -1006,6 +1014,7 @@
     const pc = new RTCPeerConnection({ iceServers: await iceServers() });
     if (S.sid !== m.sid) { pc.close(); return; } // inzwischen kam ein neueres Angebot
     S.pc = pc;
+    pc.ondatachannel = (e) => { if (e.channel.label === "control") setupViewerControlChannel(e.channel); };
     const outIce = [];
     let answerSent = false;
 
@@ -1056,12 +1065,14 @@
 
   function closeViewerPc() {
     stopStats();
+    resetViewerControl();
     if (S.pc) {
       const pc = S.pc;
       S.pc = null;
       pc.onconnectionstatechange = null;
       pc.onicecandidate = null;
       pc.ontrack = null;
+      pc.ondatachannel = null;
       try { pc.close(); } catch {}
     }
     $("#remoteVideo").srcObject = null;
@@ -1296,6 +1307,7 @@
         saveSettings();
         applyDesign();
         renderSettingsQuality();
+        if (el.dataset.setting === "allowControl") { if (!settings.allowControl) endControl("Der Host hat die Fernsteuerung ausgeschaltet"); sendControlCaps(); }
         if (el.dataset.setting === "delayMode") { applyDelayMode(S.pc); updateDelayModeBtn(); }
         if (el.dataset.setting === "name" || el.dataset.setting === "roomName") prefillForms();
       });
@@ -1320,6 +1332,7 @@
       applyDesign();
       prefillForms();
       renderSettingsQuality();
+      sendControlCaps();
       toast("Einstellungen zurückgesetzt");
     };
 
@@ -1567,6 +1580,256 @@
   }
 
   // ==================================================================
+  //  FERNSTEUERUNG (nur App)
+  //  Läuft über einen DataChannel der direkten Verbindung. Damit gehört
+  //  jede Anfrage und Eingabe fest zu genau diesem Zuschauer. Die
+  //  Zustimmung holt der Electron-Hauptprozess per Windows-Dialog ein.
+  // ==================================================================
+  let lastPickedSource = null;
+  const controlSend = (dc, msg) => { try { if (dc && dc.readyState === "open") dc.send(JSON.stringify(msg)); } catch {} };
+  const parseControl = (data) => { try { const m = JSON.parse(data); return m && typeof m === "object" ? m : null; } catch { return null; } };
+
+  // ---------- Host ----------
+  const controlPossible = () => !!(desktop && desktop.controlRequest && settings.allowControl && S.stream && String(S.sourceId).startsWith("screen:"));
+
+  function sendControlCaps() {
+    if (S.role !== "host") return;
+    for (const peer of S.peers.values()) controlSend(peer.dc, { t: "caps", ok: controlPossible() });
+  }
+
+  function setupHostControlChannel(viewerId, peer) {
+    if (!desktop || !desktop.controlRequest) return;
+    const dc = (peer.dc = peer.pc.createDataChannel("control"));
+    dc.onopen = () => controlSend(dc, { t: "caps", ok: controlPossible() });
+    dc.onclose = () => { if (S.control && S.control.peer === peer) endControl("Verbindung getrennt"); };
+    dc.onmessage = (e) => {
+      if (S.peers.get(viewerId) !== peer) return;
+      const m = parseControl(e.data);
+      if (!m) return;
+      const mine = S.control && S.control.peer === peer;
+      if (m.t === "req") onControlRequest(viewerId, peer);
+      else if (m.t === "end") { if (mine) endControl(null); }
+      else if (mine && S.control.active) desktop.controlInput(m);
+    };
+  }
+
+  const DENY_TEXT = {
+    denied: "Der Host hat abgelehnt",
+    timeout: "Der Host hat nicht geantwortet",
+    busy: "Gerade steuert oder fragt schon jemand anderes",
+    window: "Das geht nur, wenn der Host einen ganzen Bildschirm teilt",
+    off: "Der Host hat Fernsteuerung ausgeschaltet",
+    wait: "Bitte warte kurz, bevor du nochmal fragst",
+    unsupported: "Fernsteuerung ist auf dem PC des Hosts nicht verfügbar",
+  };
+
+  async function onControlRequest(viewerId, peer) {
+    const deny = (reason) => controlSend(peer.dc, { t: "res", ok: false, reason });
+    if (!settings.allowControl) return deny("off");
+    if (!controlPossible()) return deny("window");
+    if (S.control) return deny("busy");
+    if (Date.now() < (S.controlBlock.get(viewerId) || 0)) return deny("wait");
+    const c = (S.control = { peer, viewerId, name: S.viewers.get(viewerId) || "Zuschauer", active: false });
+    const res = await desktop.controlRequest(c.name, S.sourceId).catch(() => ({ ok: false, reason: "unsupported" }));
+    if (S.control !== c) { if (res.ok) desktop.controlStop(); return; } // inzwischen abgebrochen
+    if (!res.ok) {
+      S.control = null;
+      S.controlBlock.set(viewerId, Date.now() + 20000); // nicht mit Anfragen nerven können
+      return deny(res.reason);
+    }
+    c.active = true;
+    controlSend(peer.dc, { t: "res", ok: true });
+    toast(`🖱️ ${c.name} steuert jetzt deinen PC`);
+    renderControlBanner();
+    renderViewers();
+  }
+
+  // Beendet Anfrage oder Steuerung. reason = Text für den Zuschauer (null = er hat selbst beendet)
+  function endControl(reason) {
+    const c = S.control;
+    if (!c) return;
+    S.control = null;
+    desktop.controlStop();
+    if (reason) controlSend(c.peer.dc, { t: "end", reason });
+    if (c.active) toast("🖱️ Fernsteuerung beendet");
+    renderControlBanner();
+    renderViewers();
+  }
+
+  function renderControlBanner() {
+    const c = S.control && S.control.active ? S.control : null;
+    $("#controlBanner").hidden = !c;
+    if (c) $("#controlBannerText").textContent = `🖱️ ${c.name} steuert gerade deinen PC`;
+  }
+
+  // ---------- Zuschauer ----------
+  const V = { dc: null, possible: false, pending: false, active: false, keys: new Set(), buttons: new Set(), move: null, raf: 0, beat: null };
+
+  function setupViewerControlChannel(dc) {
+    V.dc = dc;
+    dc.onmessage = (e) => {
+      if (V.dc !== dc) return;
+      const m = parseControl(e.data);
+      if (!m) return;
+      if (m.t === "caps") { V.possible = !!m.ok; updateControlBtn(); }
+      else if (m.t === "res") {
+        if (!V.pending) { if (m.ok) controlSend(dc, { t: "end" }); return; } // schon abgebrochen
+        V.pending = false;
+        if (m.ok) startControlling();
+        else { toast("🖱️ " + (DENY_TEXT[m.reason] || DENY_TEXT.denied) + "."); updateControlBtn(); }
+      } else if (m.t === "end") {
+        const was = V.active || V.pending;
+        stopControlling();
+        if (was) toast("🖱️ Steuerung beendet: " + (cleanText(m.reason, 80) || "vom Host gestoppt") + ".");
+      }
+    };
+    dc.onclose = () => { if (V.dc === dc) resetViewerControl(); };
+  }
+
+  function updateControlBtn() {
+    const b = $("#controlBtn");
+    b.hidden = !V.possible && !V.pending;
+    b.textContent = V.pending ? "⏳ Warte auf Host… (Abbrechen)" : "🖱️ Steuerung anfragen";
+  }
+
+  function startControlling() {
+    V.active = true;
+    toggleChat(false);
+    $("#viewerStage").classList.add("controlling");
+    $("#controlPill").hidden = false;
+    clearInterval(V.beat);
+    V.beat = setInterval(() => controlSend(V.dc, { t: "hb" }), 1000); // "bin noch da"
+    // Im Vollbild auch Tasten wie Esc, Windows und Alt+Tab weitergeben
+    try { navigator.keyboard && navigator.keyboard.lock().catch(() => {}); } catch {}
+    toast("🖱️ Erlaubt! Maus und Tastatur gehen jetzt an den PC des Hosts.");
+    updateControlBtn();
+  }
+
+  function stopControlling() {
+    V.pending = false;
+    if (V.active) {
+      releaseHeld();
+      V.active = false;
+      clearInterval(V.beat);
+      try { navigator.keyboard && navigator.keyboard.unlock(); } catch {}
+    }
+    V.move = null;
+    $("#viewerStage").classList.remove("controlling");
+    $("#controlPill").hidden = true;
+    updateControlBtn();
+  }
+
+  // Zuschauer gibt die Steuerung selbst ab (oder bricht die Anfrage ab)
+  function releaseControl() {
+    if (!V.active && !V.pending) return;
+    const dc = V.dc;
+    stopControlling();
+    controlSend(dc, { t: "end" });
+  }
+
+  function resetViewerControl() {
+    stopControlling();
+    V.dc = null;
+    V.possible = false;
+    updateControlBtn();
+  }
+
+  function releaseHeld() {
+    for (const c of V.keys) controlSend(V.dc, { t: "k", c, d: 0 });
+    for (const b of V.buttons) controlSend(V.dc, { t: "u", b });
+    V.keys.clear();
+    V.buttons.clear();
+  }
+
+  // Mausposition -> 0..1 auf dem Bild (schwarze Ränder herausgerechnet)
+  function controlPoint(e, clamp) {
+    const v = $("#remoteVideo");
+    const r = v.getBoundingClientRect();
+    if (!v.videoWidth || !r.width) return null;
+    const scale = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+    const w = v.videoWidth * scale, h = v.videoHeight * scale;
+    let x = (e.clientX - r.left - (r.width - w) / 2) / w;
+    let y = (e.clientY - r.top - (r.height - h) / 2) / h;
+    if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
+    x = Math.min(1, Math.max(0, x));
+    y = Math.min(1, Math.max(0, y));
+    return { x: +x.toFixed(5), y: +y.toFixed(5) };
+  }
+
+  function flushMove() {
+    V.raf = 0;
+    if (!V.active || !V.move) return;
+    if (V.dc.bufferedAmount < 65536) controlSend(V.dc, { t: "m", ...V.move });
+    V.move = null;
+  }
+
+  function setupControl() {
+    S.controlBlock = new Map();
+    $("#controlStopBtn").onclick = () => endControl("vom Host gestoppt");
+    if (desktop && desktop.onControlStopped) {
+      desktop.onControlStopped((why) => endControl(why === "display" ? "Bildschirm des Hosts hat sich geändert" : "vom Host gestoppt"));
+    }
+    $("#controlEndBtn").onclick = releaseControl;
+    $("#controlMoveBtn").onclick = () => $("#controlPill").classList.toggle("bottom");
+    $("#controlBtn").onclick = () => {
+      if (V.pending) return releaseControl();
+      if (!V.dc || V.dc.readyState !== "open") return;
+      V.pending = true;
+      controlSend(V.dc, { t: "req" });
+      updateControlBtn();
+    };
+
+    const video = $("#remoteVideo");
+    video.addEventListener("pointermove", (e) => {
+      if (!V.active) return;
+      const p = controlPoint(e, V.buttons.size > 0);
+      if (!p) return;
+      V.move = p;
+      if (!V.raf) V.raf = requestAnimationFrame(flushMove);
+    });
+    // mousedown/up statt pointerdown/up: meldet auch weitere Tasten, wenn schon eine gedrückt ist
+    video.addEventListener("pointerdown", (e) => { if (V.active) try { video.setPointerCapture(e.pointerId); } catch {} });
+    video.addEventListener("mousedown", (e) => {
+      if (!V.active) return;
+      e.preventDefault();
+      if (document.activeElement) document.activeElement.blur();
+      const p = controlPoint(e, false);
+      if (!p) return;
+      V.move = null;
+      V.buttons.add(e.button);
+      controlSend(V.dc, { t: "d", b: e.button, ...p });
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (!V.active || !V.buttons.delete(e.button)) return;
+      e.preventDefault();
+      V.move = null;
+      controlSend(V.dc, { t: "u", b: e.button, ...(controlPoint(e, true) || {}) });
+    });
+    video.addEventListener("contextmenu", (e) => { if (V.active) e.preventDefault(); });
+    video.addEventListener("wheel", (e) => {
+      if (!V.active) return;
+      e.preventDefault();
+      const f = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1;
+      controlSend(V.dc, { t: "w", dx: e.deltaX * f, dy: e.deltaY * f, ...(controlPoint(e, false) || {}) });
+    }, { passive: false });
+
+    const onKey = (e, down) => {
+      if (!V.active || !e.code || (e.target.closest && e.target.closest("input, textarea, select"))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (down) V.keys.add(e.code);
+      else if (!V.keys.delete(e.code)) return;
+      controlSend(V.dc, { t: "k", c: e.code, d: down ? 1 : 0 });
+    };
+    window.addEventListener("keydown", (e) => onKey(e, true), true);
+    window.addEventListener("keyup", (e) => onKey(e, false), true);
+    // Fenster verliert den Fokus -> nichts gedrückt lassen
+    window.addEventListener("blur", () => { if (V.active) releaseHeld(); });
+    renderControlBanner();
+    updateControlBtn();
+  }
+
+  // ==================================================================
   //  TURN-VERBRAUCH (geschätzt, pro Monat, von diesem PC gehostet)
   // ==================================================================
   const TURN_KEY = "screenmirrow_turn";
@@ -1643,6 +1906,7 @@
     fillQualitySelects();
     setupSettings();
     setupChat();
+    setupControl();
     renderTurnMeter();
     $("#resetTurn").onclick = () => {
       if (!confirm("TURN-Zähler für diesen Monat auf 0 setzen?")) return;
@@ -1688,6 +1952,8 @@
 
     // Host
     $("#startShare").onclick = startShare;
+    // Die echte Aufnahmegröße steht erst mit dem ersten Bild fest
+    $("#hostPreview").addEventListener("resize", () => { for (const peer of S.peers.values()) applyEncoding(peer.pc); updateHostUI(); });
     $("#switchShare").onclick = startShare;
     $("#stopShare").onclick = stopShare;
     $("#closeRoom").onclick = closeRoom;
@@ -1720,7 +1986,8 @@
       else (stage.requestFullscreen || stage.webkitRequestFullscreen || (() => {})).call(stage);
     };
     $("#fullscreenBtn").onclick = fullscreen;
-    video.ondblclick = fullscreen;
+    video.ondblclick = () => { if (!V.active) fullscreen(); };
+    $("#controlFullBtn").onclick = fullscreen;
     $("#viewerStage").addEventListener("touchstart", (e) => {
       if (e.target.closest(".chat-drawer, .overlay-controls, .quick-react")) return;
       $(".overlay-controls").classList.toggle("show");

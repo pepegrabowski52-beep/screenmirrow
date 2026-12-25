@@ -318,6 +318,24 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px c
 .viewer-stage.chat-open .chat-bubbles { display: none; }
 #chatBtn { position: relative; }
 
+/* ---------- Fernsteuerung ---------- */
+.control-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+  padding: 12px 16px; border-radius: 12px; background: #b91c3c; color: #fff; font-weight: 600;
+}
+.control-banner .btn { background: #fff; color: #b91c3c; border-color: transparent; }
+.control-pill {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px 6px 14px; border-radius: 99px; background: rgba(10, 10, 20, .8); backdrop-filter: blur(6px);
+  border: 1px solid var(--accent); color: #fff; font-size: 13px; white-space: nowrap; opacity: .55; transition: opacity .15s;
+}
+.control-pill:hover { opacity: 1; }
+.control-pill.bottom { top: auto; bottom: 10px; }
+.viewer-stage.controlling { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.viewer-stage.controlling video { cursor: crosshair; touch-action: none; }
+.viewer-stage.controlling .overlay-controls, .viewer-stage.controlling .quick-react { display: none; }
+.viewer-stage.controlling .delay-badge, .viewer-stage.controlling .stats { pointer-events: none; }
+
 /* ---------- Update ---------- */
 .update-modal { z-index: 200; backdrop-filter: blur(6px); }
 .update-box { width: min(420px, 100%); align-items: center; text-align: center; gap: 4px; }

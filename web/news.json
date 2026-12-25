@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-12-25-v170",
+      "date": "2026-12-25",
+      "tag": "Update",
+      "title": "v1.7.0 – Fernsteuerung mit Erlaubnis 🖱️",
+      "text": "Zuschauer mit der App können jetzt anfragen, ob sie deinen PC steuern dürfen: beim Zuschauen auf „🖱️ Steuerung anfragen“ klicken.\n\n✅ Ohne dein „Erlauben“ passiert nichts – du wirst jedes Mal gefragt.\n🛑 Stoppen geht sofort: rote Leiste oben, in der App oder mit Strg+Umschalt+F12.\n👤 Es kann immer nur eine Person steuern, und nur, wenn du einen ganzen Bildschirm teilst.\n⚙️ Unter Einstellungen → Fernsteuerung kannst du Anfragen ganz ausschalten.\n\nWichtig: Wer steuert, kann alles anklicken, öffnen und löschen. Erlaube es nur Leuten, denen du vertraust!"
+    },
+    {
       "id": "2026-11-26-v160",
       "date": "2026-11-26",
       "tag": "Update",

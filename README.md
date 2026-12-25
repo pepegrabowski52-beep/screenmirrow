@@ -98,6 +98,10 @@ Die Supabase-Funktion [`supabase/functions/turn-credentials`](supabase/functions
 3. Supabase: **Edge Functions → Deploy a new function → Via Editor** → Name `turn-credentials` → Code aus `index.ts` einfügen → Deploy.
 4. In den Einstellungen der Funktion **„Verify JWT with legacy secret“ / „Enforce JWT Verification“ ausschalten** (der Publishable Key ist kein JWT).
 
+## Fernsteuerung (nur App)
+
+Zuschauer mit der App können anfragen, ob sie Maus und Tastatur des Hosts benutzen dürfen. Der Host bestätigt jedes Mal in einem Windows-Dialog. Stoppen: rote Leiste, App oder **Strg+Umschalt+F12**. Es geht nur bei einem ganzen geteilten Bildschirm und nur unter Windows. Programme, die als Administrator laufen, lassen sich nicht steuern (Windows-Schutz). Code: `desktop/remote-control.js`.
+
 ## Automatische Updates der Desktop-App
 
 Die App prüft beim Start GitHub Releases. Gibt es eine neuere Version, wird sie heruntergeladen, die App schließt sich, installiert still und startet neu.

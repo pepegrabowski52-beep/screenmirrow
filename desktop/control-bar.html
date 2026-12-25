@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <title>Fernsteuerung aktiv</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; height: 100vh; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 10px;
+      font: 600 13px "Segoe UI", system-ui, sans-serif; color: #fff; background: #b91c3c;
+      -webkit-app-region: drag; user-select: none; overflow: hidden;
+    }
+    #text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hotkey { font-weight: 400; font-size: 11px; opacity: .85; white-space: nowrap; }
+    button {
+      -webkit-app-region: no-drag; border: 0; border-radius: 8px; padding: 7px 14px; font: inherit;
+      background: #fff; color: #b91c3c; cursor: pointer;
+    }
+    button:hover { background: #ffe4e9; }
+  </style>
+</head>
+<body>
+  <span id="text"></span>
+  <span id="hotkey"></span>
+  <button id="stop">Stoppen</button>
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.getElementById("text").textContent = "🖱️ " + (q.get("name") || "Zuschauer") + " steuert deinen PC";
+    document.getElementById("hotkey").textContent = q.get("hotkey") || "";
+    document.getElementById("stop").onclick = () => window.controlBar.stop();
+  </script>
+</body>
+</html>

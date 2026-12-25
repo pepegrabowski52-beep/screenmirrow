@@ -187,6 +187,12 @@
         </div>
 
         <div class="panel">
+          <h3>🖱️ Fernsteuerung</h3>
+          <label class="check"><input type="checkbox" data-setting="allowControl" /> Zuschauer dürfen Fernsteuerung anfragen</label>
+          <p class="muted small">Zuschauer mit der App können anfragen, ob sie deine Maus und Tastatur benutzen dürfen. Du musst jedes Mal selbst auf „Erlauben“ klicken. Es geht nur, wenn du einen ganzen Bildschirm teilst. Stoppen: rote Leiste oder Strg+Umschalt+F12.</p>
+        </div>
+
+        <div class="panel">
           <h3>📡 TURN-Verbrauch</h3>
           <div class="turn-meter">
             <div class="turn-head"><span>Diesen Monat (von diesem PC)</span><b class="turn-text">0 / 500 MB</b></div>
@@ -215,6 +221,11 @@
           <button class="btn btn-ghost" id="copyLink">🔗 Link kopieren</button>
           <button class="btn btn-danger" id="closeRoom">Raum schließen</button>
         </div>
+      </div>
+
+      <div class="control-banner" id="controlBanner" hidden>
+        <span id="controlBannerText"></span>
+        <button class="btn btn-small" id="controlStopBtn">🛑 Sofort stoppen</button>
       </div>
 
       <div class="host-grid">
@@ -320,7 +331,14 @@
             <button class="btn btn-primary btn-small" type="submit">Senden</button>
           </form>
         </aside>
+        <div class="control-pill" id="controlPill" hidden>
+          <span>🖱️ Du steuerst den PC</span>
+          <button class="btn btn-small" id="controlMoveBtn" title="Leiste nach oben/unten schieben">⇅</button>
+          <button class="btn btn-small" id="controlFullBtn" title="Vollbild">⛶</button>
+          <button class="btn btn-small btn-danger" id="controlEndBtn">Beenden</button>
+        </div>
         <div class="overlay-controls">
+          <button class="btn btn-small" id="controlBtn" hidden>🖱️ Steuerung anfragen</button>
           <button class="btn btn-small" id="chatBtn">💬 Chat <span class="navbadge" id="chatBadge" hidden></span></button>
           <button class="btn btn-small" id="delayModeBtn" title="Delay-Modus umschalten">⚡ Niedrig</button>
           <button class="btn btn-small" id="unmuteBtn">🔇 Ton an</button>
